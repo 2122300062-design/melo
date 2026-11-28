@@ -314,12 +314,16 @@
     <string name="playlist_exported">Playlist exportée</string>
     <string name="playlist_import">Importer une playlist</string>
     <string name="import_from_file">Fichier CSV exporté par Melo</string>
+    <string name="import_from_folder">Dossier de l’appareil</string>
     <string name="import_from_link">Lien YouTube, YouTube Music ou Spotify</string>
     <string name="import_link_label">Lien de la playlist</string>
     <string name="import_action">Importer</string>
     <string name="import_running">Importation…</string>
     <string name="import_done">« %1$s » importée : %2$d morceaux</string>
     <string name="import_no_tracks">Aucun morceau à importer.</string>
+    <string name="import_folder_empty">Aucune musique dans ce dossier.</string>
+    <string name="import_folder_unsupported">Choisissez un dossier du stockage de l’appareil ou de la carte SD.</string>
+    <string name="import_folder_permission">Melo a besoin d’accéder à la musique du téléphone pour lire un dossier.</string>
     <string name="import_unknown_link">Ce lien n’est pas une playlist YouTube, YouTube Music ou Spotify.</string>
     <string name="spotify_link_unavailable">Melo n’a pas pu ouvrir ce lien Spotify.</string>
     <string name="share_spotify_link">Ouvrir le lien Spotify dans Melo</string>

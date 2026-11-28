@@ -38,6 +38,7 @@ fun ImportPlaylistDialog(model: MeloModel, onDismiss: () -> Unit, onImported: (M
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val failed = stringResource(R.string.import_failed)
+    val permissionDenied = stringResource(R.string.import_folder_permission)
     var link by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -56,6 +57,14 @@ fun ImportPlaylistDialog(model: MeloModel, onDismiss: () -> Unit, onImported: (M
             model.importCsv(text, name)
         }
     }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) run { model.importFolder(uri) }
+    }
+    // Folder tracks come from MediaStore, which answers nothing without the audio permission.
+    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) { model.refreshLocalTracks(); folderPicker.launch(null) }
+        else error = permissionDenied
+    }
     MeloAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.playlist_import)) },
@@ -64,6 +73,16 @@ fun ImportPlaylistDialog(model: MeloModel, onDismiss: () -> Unit, onImported: (M
                 MeloButton(
                     text = stringResource(R.string.import_from_file),
                     onClick = { picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "*/*")) },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    size = MeloButtonSize.Medium,
+                    style = MeloButtonStyle.Outlined,
+                )
+                MeloButton(
+                    text = stringResource(R.string.import_from_folder),
+                    onClick = {
+                        if (model.localLibrary.hasPermission()) folderPicker.launch(null)
+                        else audioPermission.launch(`in`.melo.data.LocalLibrary.PERMISSION)
+                    },
                     enabled = !busy, modifier = Modifier.fillMaxWidth(),
                     size = MeloButtonSize.Medium,
                     style = MeloButtonStyle.Outlined,

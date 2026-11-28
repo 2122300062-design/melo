@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -80,6 +82,52 @@ internal fun withLocalFile(reference: Music, index: LocalFileIndex): Music {
         durationMs = file.durationMs.takeIf { it > 0 } ?: reference.durationMs, quality = file.quality)
 }
 
+/** A folder as MediaStore names it: its volume and its path inside that volume, ending with `/` (empty for the root). */
+internal data class MediaStoreFolder(val volume: String, val relativePath: String) {
+    /** The folder's own name, or null for a volume's root. */
+    val name: String? get() = relativePath.trimEnd('/').substringAfterLast('/').takeIf(String::isNotEmpty)
+}
+
+private const val EXTERNAL_STORAGE_DOCUMENTS = "com.android.externalstorage.documents"
+private const val DOWNLOADS_DOCUMENTS = "com.android.providers.downloads.documents"
+private const val VOLUME_PRIMARY = "external_primary"
+private const val PRIMARY_STORAGE_ROOT = "/storage/emulated/0/"
+
+/** The MediaStore folder behind a tree URI from the system folder picker, or null when it is not on device or SD storage. */
+internal fun mediaStoreFolder(treeUri: Uri): MediaStoreFolder? {
+    val documentId = try { DocumentsContract.getTreeDocumentId(treeUri) } catch (_: IllegalArgumentException) { return null }
+    return mediaStoreFolder(treeUri.authority, documentId)
+}
+
+/**
+ * `primary:Music/Rock` gives `external_primary` and `Music/Rock/`; `1234-ABCD:Music` gives the SD card's
+ * volume `1234-abcd`. The Downloads provider's `raw:/storage/...` paths and its root are read too.
+ */
+internal fun mediaStoreFolder(authority: String?, documentId: String): MediaStoreFolder? {
+    fun folder(volume: String, path: String) =
+        MediaStoreFolder(volume, path.trim('/').let { if (it.isEmpty()) "" else "$it/" })
+    return when (authority) {
+        EXTERNAL_STORAGE_DOCUMENTS -> {
+            val volume = documentId.substringBefore(':', "").takeIf(String::isNotEmpty) ?: return null
+            val path = documentId.substringAfter(':', "")
+            if (volume.equals("primary", ignoreCase = true)) folder(VOLUME_PRIMARY, path)
+            else if (volume.equals("home", ignoreCase = true)) folder(VOLUME_PRIMARY, "Documents/$path")
+            else folder(volume.lowercase(java.util.Locale.ROOT), path)
+        }
+        DOWNLOADS_DOCUMENTS -> when {
+            documentId == "downloads" -> folder(VOLUME_PRIMARY, "Download")
+            documentId.startsWith("raw:$PRIMARY_STORAGE_ROOT") -> folder(VOLUME_PRIMARY, documentId.removePrefix("raw:$PRIMARY_STORAGE_ROOT"))
+            else -> null
+        }
+        else -> null
+    }
+}
+
+/** Escapes `\`, `%` and `_` for a SQL `LIKE ... ESCAPE '\'`, so a folder named `50%_off` matches only itself. */
+internal fun likeEscape(text: String): String = buildString {
+    text.forEach { char -> if (char == '\\' || char == '%' || char == '_') append('\\'); append(char) }
+}
+
 /** Reads the device's music from MediaStore. Nothing is copied. */
 class LocalLibrary(context: Context) {
     private val app = context.applicationContext
@@ -88,6 +136,39 @@ class LocalLibrary(context: Context) {
 
     suspend fun load(): List<Music> = withContext(Dispatchers.IO) {
         if (!hasPermission()) return@withContext emptyList()
+        query("${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")
+    }
+
+    /**
+     * The music inside a folder picked with the system folder picker, subfolders included, in folder
+     * then track order. Only the folder's path is read from the tree URI: the rows are the same
+     * MediaStore entries as [load], so they play, show their artwork and survive a backup the same way.
+     */
+    suspend fun loadFolder(treeUri: Uri): List<Music> = withContext(Dispatchers.IO) {
+        if (!hasPermission()) return@withContext emptyList()
+        val folder = mediaStoreFolder(treeUri)
+            ?: throw IllegalArgumentException(app.getString(`in`.melo.R.string.import_folder_unsupported))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            query(
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.VOLUME_NAME} = ? " +
+                    "AND ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ? ESCAPE '\\'",
+                arrayOf(folder.volume, likeEscape(folder.relativePath) + "%"),
+                "${MediaStore.Audio.Media.RELATIVE_PATH} COLLATE NOCASE ASC, ${MediaStore.Audio.Media.TRACK} ASC, " +
+                    "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC",
+            )
+        } else {
+            @Suppress("DEPRECATION") val data = MediaStore.Audio.Media.DATA
+            val root = if (folder.volume == VOLUME_PRIMARY) PRIMARY_STORAGE_ROOT
+                else "/storage/${folder.volume.uppercase(java.util.Locale.ROOT)}/"
+            query(
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND $data LIKE ? ESCAPE '\\'",
+                arrayOf(likeEscape(root + folder.relativePath) + "%"),
+                "$data COLLATE NOCASE ASC, ${MediaStore.Audio.Media.TRACK} ASC",
+            )
+        }
+    }
+
+    private fun query(selection: String, args: Array<String>?, order: String): List<Music> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val columns = buildList {
             add(MediaStore.Audio.Media._ID); add(MediaStore.Audio.Media.TITLE); add(MediaStore.Audio.Media.ARTIST)
@@ -96,10 +177,7 @@ class LocalLibrary(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add(MediaStore.Audio.Media.BITRATE)
         }.toTypedArray()
         val out = ArrayList<Music>()
-        app.contentResolver.query(
-            collection, columns, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
-            "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
-        )?.use { cursor ->
+        app.contentResolver.query(collection, columns, selection, args, order)?.use { cursor ->
             val bitrate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE) else -1
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(0)
@@ -116,7 +194,7 @@ class LocalLibrary(context: Context) {
                 )
             }
         }
-        out
+        return out
     }
 
     companion object {
