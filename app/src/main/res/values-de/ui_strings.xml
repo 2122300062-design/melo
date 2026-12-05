@@ -560,6 +560,8 @@
     <string name="lyrics_already_in_language">Dieser Songtext ist bereits auf %1$s.</string>
     <string name="lyrics_translation_unavailable">Der Songtext konnte nicht übersetzt werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="settings_lyrics_translation_title">Songtexte übersetzen in</string>
+    <string name="settings_auto_translate_lyrics_title">Songtexte automatisch übersetzen</string>
+    <string name="settings_auto_translate_lyrics_subtitle">Übersetzt die Songtexte jedes Titels beim Anzeigen, ohne Umweg über das Menü</string>
     <string name="settings_lyrics_translation_app_language">App-Sprache</string>
     <string name="settings_lyrics_translation_app_language_detail">App-Sprache (%1$s)</string>
     <string name="settings_lyrics_translation_filter">Sprachen suchen</string>

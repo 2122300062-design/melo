@@ -563,6 +563,8 @@
     <string name="lyrics_already_in_language">Questo testo è già in %1$s.</string>
     <string name="lyrics_translation_unavailable">Impossibile tradurre questo testo. Controlla la connessione e riprova.</string>
     <string name="settings_lyrics_translation_title">Traduci i testi in</string>
+    <string name="settings_auto_translate_lyrics_title">Traduci i testi automaticamente</string>
+    <string name="settings_auto_translate_lyrics_subtitle">Traduce il testo di ogni brano appena compare, senza chiederlo dal menu</string>
     <string name="settings_lyrics_translation_app_language">Lingua dell’app</string>
     <string name="settings_lyrics_translation_app_language_detail">Lingua dell’app (%1$s)</string>
     <string name="settings_lyrics_translation_filter">Cerca lingue</string>

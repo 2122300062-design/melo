@@ -335,6 +335,8 @@ fun LyricsSheet(
     // lyrics change; everything below reads the translated copy.
     var translatedLyrics by remember(currentSong?.id, sourceLyrics) { mutableStateOf<Lyrics?>(null) }
     var translating by remember(currentSong?.id, sourceLyrics) { mutableStateOf(false) }
+    // Set when the menu turns an automatic translation off, so this song keeps its original lyrics.
+    var autoTranslationDismissed by remember(currentSong?.id, sourceLyrics) { mutableStateOf(false) }
     val lyrics = translatedLyrics ?: sourceLyrics
 
     val hasTranslatedLyrics = remember(lyrics) {
@@ -409,6 +411,26 @@ fun LyricsSheet(
     val translatingMessage = stringResource(R.string.lyrics_translating_to, translationLanguageName)
     val alreadyInLanguageMessage = stringResource(R.string.lyrics_already_in_language, translationLanguageName)
     val translationUnavailableMessage = stringResource(R.string.lyrics_translation_unavailable)
+    val autoTranslateLyrics by remember(context) { SettingsStore.get(context).settings.map { it.autoTranslateLyrics } }
+        .collectAsStateWithLifecycle(initialValue = false)
+
+    // With automatic translation on, each song's lyrics are translated as they arrive, the same way
+    // the menu does it but without its messages: a song already in the language just stays as it is.
+    LaunchedEffect(currentSong?.id, sourceLyrics, autoTranslateLyrics, translationTarget) {
+        val song = currentSong
+        val source = sourceLyrics
+        if (!autoTranslateLyrics || autoTranslationDismissed || translatedLyrics != null || translating) return@LaunchedEffect
+        if (song == null || source == null) return@LaunchedEffect
+        translating = true
+        try {
+            val result = LyricsTranslation.translate(song.id, LyricsTranslation.sourceLines(source), translationTarget)
+            if (result is LyricsTranslation.Result.Translated) {
+                translatedLyrics = LyricsTranslation.apply(source, result.lines)
+            }
+        } finally {
+            translating = false
+        }
+    }
 
     // Apply FLAG_KEEP_SCREEN_ON via the window when enabled
     val view = LocalView.current
@@ -1120,7 +1142,10 @@ fun LyricsSheet(
                         val song = currentSong
                         val source = sourceLyrics
                         when {
-                            translatedLyrics != null -> translatedLyrics = null
+                            translatedLyrics != null -> {
+                                translatedLyrics = null
+                                autoTranslationDismissed = true
+                            }
                             translating || song == null || source == null -> Unit
                             else -> {
                                 translating = true
