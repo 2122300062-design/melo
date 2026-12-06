@@ -79,6 +79,8 @@ import `in`.melo.ui.theme.MeloAlpha
 
 private const val TOP_PICK_RATIO = 0.75f
 private val TOP_PICK_SHAPE = MeloLayout.CardShape
+/** Decode size for For You cards (max ~300dp wide); large enough for xxhdpi without a scroll hitch. */
+private val TOP_PICK_ART_SIZE = coil.size.Size(480, 640)
 
 @Composable
 private fun artworkForeground(): Color = if (LocalMeloDarkTheme.current) {
@@ -202,7 +204,7 @@ private fun ForYouPlaylistCard(
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             shape = TOP_PICK_SHAPE,
-            targetSize = coil.size.Size(800, 1000),
+            targetSize = TOP_PICK_ART_SIZE,
         )
         Box(
             Modifier.fillMaxSize().background(
@@ -271,7 +273,7 @@ private fun ForYouRadioCard(
         SmartImage(
             model = artworkUrls.firstOrNull() ?: seed.imageUrl,
             contentDescription = null, modifier = Modifier.fillMaxSize(),
-            targetSize = coil.size.Size(800, 1000),
+            targetSize = TOP_PICK_ART_SIZE,
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.05f),
