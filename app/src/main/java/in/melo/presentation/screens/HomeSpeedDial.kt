@@ -162,8 +162,8 @@ private fun Modifier.dialTileOutset(): Modifier = layout { measurable, constrain
         placeable.place(-grow, -grow)
     }
 }
-/** One size of art for every tile. */
-internal val DIAL_ART_SIZE = coil.size.Size(480, 480)
+/** One size of art for every tile (~100–120dp at xxhdpi, with headroom for large dials). */
+internal val DIAL_ART_SIZE = coil.size.Size(320, 320)
 
 /**
  * A tile's art at one size whichever list the item came
@@ -173,7 +173,7 @@ internal val DIAL_ART_SIZE = coil.size.Size(480, 480)
 internal fun dialArtwork(url: String?): String? {
     val art = `in`.melo.data.largestSpotifyImage(url) ?: return null
     if (!art.contains("googleusercontent.com") && !art.contains("ggpht.com")) return art
-    return art.replace(Regex("w\\d+-h\\d+"), "w480-h480").replace(Regex("=s\\d+"), "=s480")
+    return art.replace(Regex("w\\d+-h\\d+"), "w320-h320").replace(Regex("=s\\d+"), "=s320")
 }
 
 /** The first page's art, fetched before a new dial is shown so its tiles come in sharp (at most [timeoutMs]). */
