@@ -632,6 +632,15 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             }
         }
     }
+    // Hold the animated title on the last settled page while flinging, so AnimatedContent
+    // does not run in the same frames the first For You shelves are composing.
+    var settledHomePage by remember { mutableStateOf(homePage) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to homePage }
+            .collect { (scrolling, page) ->
+                if (!scrolling) settledHomePage = page
+            }
+    }
     CompositionLocalProvider(
         LocalHomeGradients provides settings.homeGradients,
     ) {
@@ -666,7 +675,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                     refreshing = showHomeSkeleton,
                     pullFraction = { pullState.distanceFraction },
                     animateLogo = !`in`.melo.presentation.utils.LocalReducedMotion.current,
-                    markAsTitle = homePage == HomeTitlePage.HOME,
+                    markAsTitle = settledHomePage == HomeTitlePage.HOME,
                     centerContent = if (chipsInHeader) ({
                         HomeCategoryChips(
                             youTubeHome.chips, youTubeHome.selected, selectHomeCategory,
@@ -675,7 +684,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                         )
                     }) else null,
                     title = stringResource(
-                        when (homePage) {
+                        when (settledHomePage) {
                             HomeTitlePage.HOME -> R.string.nav_bar_home
                             HomeTitlePage.ARTISTS -> R.string.home_dial_artists_title
                             HomeTitlePage.FOR_YOU -> R.string.home_page_for_you
