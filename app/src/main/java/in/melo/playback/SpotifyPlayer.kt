@@ -441,6 +441,12 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         if (failed) player.prepare()
         player.play()
     } }
+    /** Moves to [index] without starting it: while casting, the phone only follows the receiver. */
+    fun moveTo(index: Int) { controller?.let { player ->
+        if (index !in 0 until player.mediaItemCount || index == player.currentMediaItemIndex) return@let
+        player.pause()
+        player.seekToDefaultPosition(index)
+    } }
     fun insert(index: Int, tracks: List<Music>) {
         val valid = tracks.filter(Music::isPlayableTrack)
         if (valid.isEmpty()) return

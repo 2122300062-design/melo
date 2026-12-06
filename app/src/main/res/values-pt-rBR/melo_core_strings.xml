@@ -60,7 +60,8 @@
     <string name="download_remove">Remover download</string>
     <string name="download_started">Download iniciado</string>
     <string name="download_failed">Não foi possível baixar “%1$s”.</string>
-    <string name="cast_local_only">O Google Cast recebe apenas arquivos locais: esta faixa permanece no telefone.</string>
+    <string name="cast_no_network">Sem Wi‑Fi: o dispositivo Cast não pode ser alcançado a partir deste telefone.</string>
+    <string name="cast_track_failed">Não foi possível enviar esta faixa para o dispositivo Cast.</string>
     <string name="lib_unavailable">Biblioteca indisponível.</string>
     <string name="view_section">Exibição</string>
     <string name="view_as_list">Mostrar como lista</string>
