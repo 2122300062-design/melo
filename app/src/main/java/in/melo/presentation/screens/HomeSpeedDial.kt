@@ -663,11 +663,19 @@ internal fun HomeDialPager(
         repeat(DIAL_BESIDE_AFTER_FRAMES) { androidx.compose.runtime.withFrameNanos { } }
         besideReady = true
     }
+    // Keep the mixes page composed only while it is on screen or mid-swipe. Leaving both dials
+    // composed (beyondViewportPageCount = 1) while the outer list scrolls into For You doubles
+    // the dial subtree cost during the feed composition burst.
+    val keepBeside = besideReady && (
+        state.currentPage != SPEED_DIAL_PAGE ||
+            state.targetPage != state.currentPage ||
+            state.isScrollInProgress
+        )
     HorizontalPager(
         state = state,
         verticalAlignment = Alignment.Top,
         key = { it },
-        beyondViewportPageCount = if (besideReady) 1 else 0,
+        beyondViewportPageCount = if (keepBeside) 1 else 0,
         pageSpacing = 0.dp,
         modifier = modifier.fillMaxWidth(),
     ) { page ->
