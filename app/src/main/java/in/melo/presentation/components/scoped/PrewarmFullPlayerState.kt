@@ -37,6 +37,10 @@ internal fun rememberPrewarmFullPlayer(currentSongId: String?): Boolean {
 
     LaunchedEffect(currentSongId) {
         if (currentSongId != null) {
+            // The song restored at launch would otherwise build the hidden player in the frames
+            // that bring the app in.
+            val sinceStart = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
+            if (sinceStart < LAUNCH_QUIET_MS) delay(LAUNCH_QUIET_MS - sinceStart)
             prewarmFullPlayer = true
         }
     }
@@ -49,3 +53,5 @@ internal fun rememberPrewarmFullPlayer(currentSongId: String?): Boolean {
 
     return prewarmFullPlayer
 }
+
+private const val LAUNCH_QUIET_MS = 3_000L
