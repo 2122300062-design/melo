@@ -73,8 +73,18 @@ internal class MixSessionPlayer(
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
         interrupt(); crossfade.onSkipRequested(); super.seekTo(mediaItemIndex, positionMs)
     }
-    override fun seekToNext() { interrupt(); crossfade.onSkipRequested(); super.seekToNext() }
-    override fun seekToNextMediaItem() { interrupt(); crossfade.onSkipRequested(); super.seekToNextMediaItem() }
+    override fun seekToNext() {
+        interrupt()
+        if (crossfade.tryWarmSkipNext()) return
+        crossfade.onSkipRequested()
+        super.seekToNext()
+    }
+    override fun seekToNextMediaItem() {
+        interrupt()
+        if (crossfade.tryWarmSkipNext()) return
+        crossfade.onSkipRequested()
+        super.seekToNextMediaItem()
+    }
     override fun seekToPreviousMediaItem() { interrupt(); crossfade.onSkipRequested(); super.seekToPreviousMediaItem() }
 
     override fun setMediaItems(mediaItems: List<MediaItem>) { interrupt(); super.setMediaItems(mediaItems) }

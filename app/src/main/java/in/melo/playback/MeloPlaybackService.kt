@@ -469,11 +469,11 @@ class MeloPlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Moves the session onto the deck the blend has just started the next track on: no seek, no
-     * re-buffer. The facade reports it as the queue moving on by itself, so everything listening
-     * to the session books it as an ordinary track change.
+     * Moves the session onto the deck that already holds the next track: no seek, no re-buffer.
+     * [HandoffKind.AUTO] is reported as the queue advancing by itself; [HandoffKind.SKIP] as a
+     * seek-like Next so sleep-timer song counts are not burned.
      */
-    private fun adoptPlayer(outgoing: ExoPlayer, incoming: ExoPlayer) {
+    private fun adoptPlayer(outgoing: ExoPlayer, incoming: ExoPlayer, kind: HandoffKind) {
         val controller = crossfade ?: return
         setSessionOwner(outgoing, owns = false)
         setSessionOwner(incoming, owns = true)
@@ -489,7 +489,7 @@ class MeloPlaybackService : MediaLibraryService() {
         incoming.addAnalyticsListener(outputListener)
         pipelineTracker?.let { incoming.addAnalyticsListener(it) }
         incoming.pauseAtEndOfMediaItems = SleepTimer.songsLeft.value == 1
-        facade?.switchTo(MixSessionPlayer(incoming, controller), autoTransition = true)
+        facade?.switchTo(MixSessionPlayer(incoming, controller), kind)
         pipelineTracker?.follow()
         updateNormalization()
     }
@@ -744,7 +744,7 @@ class MeloPlaybackService : MediaLibraryService() {
             effectsScope,
             active = { requireNotNull(player) },
             standby = { requireNotNull(spare) },
-            onHandoff = ::adoptPlayer,
+            onHandoff = { outgoing, incoming, kind -> adoptPlayer(outgoing, incoming, kind) },
             analysisFor = { item -> tracks.analysisFor(item.mediaId) },
             requestAnalysis = { item, durationMs ->
                 item.localConfiguration?.uri?.let { uri -> tracks.request(item.mediaId, uri, durationMs / 1000.0) }
@@ -799,7 +799,20 @@ class MeloPlaybackService : MediaLibraryService() {
             },
             loudnessGain = { id -> loudnessGains[id] ?: 1f },
             onMixPositionJump = { wrapped -> (facade?.current as? MixSessionPlayer)?.announceMixPosition(wrapped) },
+            skipWarmEnabled = { SettingsStore.get(this).settings.value.preloadUpcomingTracks },
+            playsFromDevice = ::playsFromDevice,
         )
+    }
+
+    /** True when [item] plays without opening a stream: a device file, a download or a complete recent-cache copy. */
+    private fun playsFromDevice(item: androidx.media3.common.MediaItem): Boolean {
+        val uri = item.localConfiguration?.uri ?: return false
+        if (`in`.melo.data.addons.AddonUris.parse(uri) != null) return false
+        if (uri.scheme != YouTubeUris.SCHEME) return true
+        // These play through an add-on stream even when YouTube's copy is cached.
+        if (LosslessUpgrade.isMarked(uri)) return false
+        if (`in`.melo.data.NetworkMonitor.online.value && `in`.melo.data.addons.AddonResolver.directStreamActive()) return false
+        return runCatching { AudioCache.isAvailableOffline(this, item.mediaId) }.getOrDefault(false)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
     override fun onTaskRemoved(rootIntent: Intent?) {

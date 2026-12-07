@@ -82,9 +82,10 @@ import java.util.Locale
  *
  *  - **[active]** — whichever player the session currently points at. The rest
  *    of the app only ever sees this one.
- *  - **[standby]** — the idle player. Between transitions it holds nothing. To
- *    arm a transition it is loaded with *the queue, positioned on the incoming
- *    track* at the plan's cue point, and started silently.
+ *  - **[standby]** — the idle player. Between transitions it may already hold
+ *    the next item at position 0 for a warm manual Next ([warmSkipTarget]). To
+ *    arm a natural transition it is (re)loaded with *the queue, positioned on
+ *    the incoming track* at the plan's cue point, and started silently.
  *
  * The crucial word is **incoming**. An earlier version of this class put the
  * *outgoing* track on the second player: the session player jumped ahead to the
@@ -136,11 +137,15 @@ class CrossfadeController(
      * track: the MediaSession's player, audio focus, the service's listeners and
      * everything it books against a track change.
      *
-     * Called once per transition, halfway through the blend. After it returns, [active] must answer `incoming` and [standby]
-     * must answer `outgoing` — this class re-reads neither during a transition,
-     * but everything else in the service does.
+     * Called once per transition, halfway through the blend (or immediately for
+     * a warm skip). After it returns, [active] must answer `incoming` and
+     * [standby] must answer `outgoing` — this class re-reads neither during a
+     * transition, but everything else in the service does.
+     *
+     * [HandoffKind] tells the session facade whether controllers should see an
+     * auto-advance or a seek-like Next.
      */
-    private val onHandoff: (outgoing: ExoPlayer, incoming: ExoPlayer) -> Unit,
+    private val onHandoff: (outgoing: ExoPlayer, incoming: ExoPlayer, kind: HandoffKind) -> Unit,
     /**
      * Stored Automix analysis for a media item, or an empty [TrackAnalysis]
      * when there is none yet. This is the seam Phase 1's DSP analyzer plugs
@@ -239,6 +244,18 @@ class CrossfadeController(
     private val loudnessGain: (String) -> Float = { 1f },
     /** The session's playhead moved on purpose during a loop mix: a loop wrap (true) or a re-anchor (false). */
     private val onMixPositionJump: (wrapped: Boolean) -> Unit = {},
+    /**
+     * When true, the idle tick keeps the next queue item prepared on the standby
+     * at position 0 so a manual Next can hand off without seeking the session deck.
+     * Tied to the same setting as disk preload.
+     */
+    private val skipWarmEnabled: () -> Boolean = { true },
+    /**
+     * Whether a queue item would play entirely from the device (a local file, a
+     * download, or a recent-cache copy that is complete), with no stream to open.
+     * Called on the main thread at most once per [SKIP_WARM_CHECK_MS].
+     */
+    private val playsFromDevice: (MediaItem) -> Boolean = { false },
 ) {
 
     private enum class Phase {
@@ -317,6 +334,21 @@ class CrossfadeController(
      * track — see [holdAhead]. A tick that leaves it false lets go of any hold.
      */
     private var holdWanted = false
+
+    /**
+     * Queue index the skip-warm standby is prepared for at position 0, or
+     * [C.INDEX_UNSET] when nothing is warm for a manual Next.
+     */
+    private var skipWarmIndex = C.INDEX_UNSET
+
+    /** Media id recorded with [skipWarmIndex], so a replaced row cannot look ready. */
+    private var skipWarmMediaId: String? = null
+
+    /** After a failed skip-warm prepare, wait before trying again. */
+    private var skipWarmBackoffUntil = 0L
+
+    /** Next moment the next item may be checked for being on the device; the check reads the download index. */
+    private var skipWarmCheckAt = 0L
 
     /**
      * The outgoing track's queue index when the transition armed. A player
@@ -920,6 +952,154 @@ class CrossfadeController(
         if (phase != Phase.IDLE) bail()
     }
 
+    /**
+     * Hands the session to a standby that already holds the next item at
+     * position 0 and is [Player.STATE_READY]. No blend: the current track is
+     * cut immediately. Returns false when the warm path cannot run so the
+     * caller should seek on the active deck instead.
+     */
+    fun tryWarmSkipNext(): Boolean {
+        cancelAutoMixVisual()
+        if (phase != Phase.IDLE) {
+            bail()
+            return false
+        }
+        if (versionSwapActive() || bitPerfectActive()) return false
+        val out = active()
+        val into = standby()
+        if (out === into) return false
+        val nextIndex = out.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) return false
+        val expectedId = out.getMediaItemAt(nextIndex).mediaId
+        if (!SkipWarm.ready(
+                recordedIndex = skipWarmIndex,
+                expectedIndex = nextIndex,
+                expectedMediaId = expectedId,
+                standbyIndex = into.currentMediaItemIndex,
+                standbyMediaId = into.currentMediaItem?.mediaId,
+                standbyState = into.playbackState,
+                standbyPositionMs = into.currentPosition.coerceAtLeast(0L),
+                queueMatches = StandbyQueueTransfer.canReuse(out, into),
+            )
+        ) {
+            return false
+        }
+
+        Log.d(TAG, "warm skip handoff to index=$nextIndex id=$expectedId")
+        endEase(clickless = false)
+        releaseHold()
+        filters.open()
+        filters.parkEchoes()
+        onBlendHeadroom(1f)
+
+        val play = out.playWhenReady
+        into.skipSilenceEnabled = out.skipSilenceEnabled
+        into.repeatMode = out.repeatMode
+        into.shuffleModeEnabled = false
+        into.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+        into.volume = 1f
+        into.playWhenReady = play
+
+        // Paused only once the session has moved off it: a pause on the session deck
+        // would reach controllers as a pause and drop audio focus before the new deck asks.
+        out.volume = 0f
+        listenTo(into)
+        onHandoff(out, into, HandoffKind.SKIP)
+        out.playWhenReady = false
+        retire(out)
+
+        skipWarmIndex = C.INDEX_UNSET
+        skipWarmMediaId = null
+        skipWarmBackoffUntil = 0L
+        skipWarmCheckAt = 0L
+        phase = Phase.IDLE
+        warmSkipTarget()
+        return true
+    }
+
+    /**
+     * Keeps the next queue item prepared silently on the standby at position 0
+     * while idle, so [tryWarmSkipNext] can hand off without rebuffering.
+     * Natural [begin] may later move that same standby to a mix cue.
+     */
+    private fun warmSkipTarget() {
+        if (phase != Phase.IDLE) return
+        if (versionSwapActive() || !skipWarmEnabled()) {
+            clearSkipWarm()
+            return
+        }
+        // One stream to the DAC: a second deck holding a sink would contend for it.
+        if (bitPerfectActive()) {
+            if (skipWarmIndex != C.INDEX_UNSET) standby().stop()
+            clearSkipWarm()
+            return
+        }
+        val out = active()
+        // A restored queue waits unprepared until Play; do not open the next
+        // stream on the standby before the listener asked for audio.
+        if (out.playbackState == Player.STATE_IDLE && !out.playWhenReady) {
+            clearSkipWarm()
+            return
+        }
+        // Let the audible deck finish its own first buffer before competing for
+        // the loader / decoder with a silent next track.
+        if (out.playbackState != Player.STATE_READY && out.playbackState != Player.STATE_ENDED) return
+        val nextIndex = out.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) {
+            clearSkipWarm()
+            return
+        }
+        val into = standby()
+        if (out === into) return
+        val now = SystemClock.elapsedRealtime()
+        if (into.playerError != null) {
+            into.stop()
+            clearSkipWarm()
+            skipWarmBackoffUntil = now + SKIP_WARM_ERROR_BACKOFF_MS
+            return
+        }
+        if (now < skipWarmBackoffUntil) return
+        val expectedId = out.getMediaItemAt(nextIndex).mediaId
+        val already =
+            skipWarmIndex == nextIndex &&
+                skipWarmMediaId == expectedId &&
+                into.currentMediaItemIndex == nextIndex &&
+                into.currentMediaItem?.mediaId == expectedId &&
+                StandbyQueueTransfer.canReuse(out, into) &&
+                (into.playbackState == Player.STATE_READY || into.playbackState == Player.STATE_BUFFERING) &&
+                into.currentPosition <= SkipWarm.MAX_POSITION_MS
+        if (already) return
+        if (now < skipWarmCheckAt) return
+        skipWarmCheckAt = now + SKIP_WARM_CHECK_MS
+        val target = out.getMediaItemAt(nextIndex)
+        // Only from the device: a streamed next would be resolved and fetched a second
+        // time beside the active deck's own preload, outside the preload settings.
+        if (!playsFromDevice(target)) return
+
+        StandbyQueueTransfer.prepare(out, into, nextIndex, 0L)
+        into.volume = 0f
+        into.playWhenReady = false
+        into.skipSilenceEnabled = out.skipSilenceEnabled
+        into.repeatMode = out.repeatMode
+        into.shuffleModeEnabled = false
+        into.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+        val after = into.nextMediaItemIndex
+        val afterId = if (after in 0 until out.mediaItemCount) out.getMediaItemAt(after).mediaId else null
+        onArmIncoming(target, afterId)
+        into.prepare()
+        skipWarmIndex = nextIndex
+        skipWarmMediaId = expectedId
+        Log.d(TAG, "skip-warm armed index=$nextIndex id=$expectedId")
+    }
+
+    private fun clearSkipWarm() {
+        skipWarmIndex = C.INDEX_UNSET
+        skipWarmMediaId = null
+    }
+
+    private fun bitPerfectActive(): Boolean =
+        `in`.melo.playback.audio.bitperfect.BitPerfectOutput.status.value.active
+
     // ---- Ticker -------------------------------------------------------------
 
     private fun tick() {
@@ -952,7 +1132,10 @@ class CrossfadeController(
         if (easing != null && phase == Phase.IDLE) driveEase()
 
         when (phase) {
-            Phase.IDLE -> considerAutoTransition()
+            Phase.IDLE -> {
+                warmSkipTarget()
+                considerAutoTransition()
+            }
             Phase.ARMING -> driveArming()
             Phase.FADING -> driveFade()
             Phase.SLEEP_FADE -> driveSleepFade()
@@ -1514,6 +1697,9 @@ class CrossfadeController(
         if (out === into) return false
         val nextIndex = out.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET) return false
+        // Skip-warm owned this standby at position 0; from here it is the
+        // transition's incoming arm (possibly at a mix cue), not a Next handoff.
+        clearSkipWarm()
         // The last blend's stretch, if it is somehow still easing off: this
         // player is about to be the outgoing side of a new one.
         endEase(clickless = false)
@@ -1847,7 +2033,7 @@ class CrossfadeController(
             val progress = maxOf(elapsed / axisMs, endProgress).coerceIn(0f, 1f)
             (progress * axisMs / 1000.0) to (axisMs / 1000.0)
         } else null
-        onHandoff(out, into)
+        onHandoff(out, into, HandoffKind.AUTO)
         val swap = visualAudioSeconds ?: endOfItemSample?.first
         val end = visualEndSeconds ?: endOfItemSample?.second
         if (swap != null && end != null) AutoMixVisualFeed.swap(visualGeneration, swap, end)
@@ -3180,8 +3366,10 @@ class CrossfadeController(
         rampSteps = 0
         outgoingAnalysis = TrackAnalysis()
         incomingAnalysis = TrackAnalysis()
+        clearSkipWarm()
         phase = Phase.IDLE
         if (wasTransitioning) onSettled()
+        warmSkipTarget()
     }
 
     /** Still a next track, still playing, still switched on — by whichever setting armed this one. */
@@ -4016,6 +4204,12 @@ class CrossfadeController(
 
         /** Ramp used when a fade is interrupted. */
         const val BAIL_MS = 120L
+
+        /** Pause skip-warm retries after a standby error so it does not spin every idle tick. */
+        const val SKIP_WARM_ERROR_BACKOFF_MS = 5_000L
+
+        /** How often a next item not yet on the device is checked again while the preloader fills it. */
+        const val SKIP_WARM_CHECK_MS = 1_000L
 
         /**
          * Head start the standby gets to open the incoming track and buffer to
