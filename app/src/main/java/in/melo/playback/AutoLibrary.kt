@@ -511,7 +511,8 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         }
         return MediaItem.Builder().setMediaId(COLLECTION_PREFIX + item.id)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setSubtitle(item.subtitle.ifBlank { null })
-                .setArtist(item.subtitle.ifBlank { null }).setArtworkUri(artwork(item)).setIsBrowsable(true).setIsPlayable(true)
+                // Browsable only: like Spotify, a tap opens the track list instead of playing at once.
+                .setArtist(item.subtitle.ifBlank { null }).setArtworkUri(artwork(item)).setIsBrowsable(true).setIsPlayable(false)
                 .setMediaType(type).setExtras(itemExtras(group, if (single) STYLE_GRID else null, downloaded = false)).build()).build()
     }
 
