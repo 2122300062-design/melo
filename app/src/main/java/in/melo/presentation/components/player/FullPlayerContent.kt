@@ -544,6 +544,9 @@ fun FullPlayerContent(
                 format = audioMetaText,
                 ink = playerOnBaseColor,
                 onClick = { showAudioPipeline = true },
+                // Keep the caption's line under the transport while the next track's format is
+                // still empty; otherwise the deck shrinks for a beat and the controls jump.
+                reserveSpace = appSettings.showPlayerFileInfo,
             )
         }
     }
