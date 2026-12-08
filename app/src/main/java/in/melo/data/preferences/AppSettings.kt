@@ -197,6 +197,8 @@ data class AppSettings(
     val scrobblePrimaryArtistOnly: Boolean = false,
     /** The language lyrics are translated into; blank follows the app language. */
     val lyricsTranslationLanguage: String = "",
+    /** Translates each song's lyrics as soon as they show, without asking from the lyrics menu. */
+    val autoTranslateLyrics: Boolean = false,
     /** Puts the song title on the bold line of the card instead of the artist. */
     val discordUseDetails: Boolean = false,
     val discordShowAudioQuality: Boolean = true,
@@ -276,6 +278,7 @@ data class AppSettings(
         .put("scrobbleDelaySeconds", scrobbleDelaySeconds).put("scrobbleNowPlaying", scrobbleNowPlaying)
         .put("scrobblePrimaryArtistOnly", scrobblePrimaryArtistOnly)
         .put("lyricsTranslationLanguage", lyricsTranslationLanguage)
+        .put("autoTranslateLyrics", autoTranslateLyrics)
         .put("discordRpcEnabled", discordRpcEnabled).put("discordUseDetails", discordUseDetails)
         .put("discordShowAudioQuality", discordShowAudioQuality).put("discordAdvancedMode", discordAdvancedMode)
         .put("discordStatus", discordStatus).put("discordActivityType", discordActivityType)
@@ -441,6 +444,7 @@ data class AppSettings(
                 scrobbleNowPlaying = json.optBoolean("scrobbleNowPlaying", d.scrobbleNowPlaying),
                 scrobblePrimaryArtistOnly = json.optBoolean("scrobblePrimaryArtistOnly", d.scrobblePrimaryArtistOnly),
                 lyricsTranslationLanguage = json.optString("lyricsTranslationLanguage", d.lyricsTranslationLanguage),
+                autoTranslateLyrics = json.optBoolean("autoTranslateLyrics", d.autoTranslateLyrics),
                 discordUseDetails = json.optBoolean("discordUseDetails", d.discordUseDetails),
                 discordShowAudioQuality = json.optBoolean("discordShowAudioQuality", d.discordShowAudioQuality),
                 discordAdvancedMode = json.optBoolean("discordAdvancedMode", d.discordAdvancedMode),

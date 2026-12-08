@@ -534,6 +534,8 @@
     <string name="lyrics_already_in_language">Esta letra já está em %1$s.</string>
     <string name="lyrics_translation_unavailable">Não foi possível traduzir esta letra. Verifique sua conexão e tente de novo.</string>
     <string name="settings_lyrics_translation_title">Traduzir letras para</string>
+    <string name="settings_auto_translate_lyrics_title">Traduzir letras automaticamente</string>
+    <string name="settings_auto_translate_lyrics_subtitle">Traduz a letra de cada música ao aparecer, sem pedir pelo menu</string>
     <string name="settings_lyrics_translation_app_language">Idioma do app</string>
     <string name="settings_lyrics_translation_app_language_detail">Idioma do app (%1$s)</string>
     <string name="settings_lyrics_translation_filter">Pesquisar idiomas</string>

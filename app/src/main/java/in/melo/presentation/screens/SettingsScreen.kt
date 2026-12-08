@@ -531,6 +531,7 @@ private fun AppearanceSettings(model: MeloModel, navController: NavHostControlle
                     onDismiss = { pickTranslation = false },
                 )
             }
+            SwitchSettingItem(stringResource(R.string.settings_auto_translate_lyrics_title), stringResource(R.string.settings_auto_translate_lyrics_subtitle), s.autoTranslateLyrics, { v -> update { it.copy(autoTranslateLyrics = v) } }, leadingIcon = { Icon(MeloIcons.Translate, null, tint = MaterialTheme.colorScheme.secondary) })
         }
     }
 }

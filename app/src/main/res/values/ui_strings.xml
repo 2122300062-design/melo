@@ -534,6 +534,8 @@
     <string name="lyrics_already_in_language">These lyrics are already in %1$s.</string>
     <string name="lyrics_translation_unavailable">Couldn’t translate these lyrics. Check your connection and try again.</string>
     <string name="settings_lyrics_translation_title">Translate lyrics into</string>
+    <string name="settings_auto_translate_lyrics_title">Translate lyrics automatically</string>
+    <string name="settings_auto_translate_lyrics_subtitle">Translate each song\'s lyrics as they show, without asking from the menu</string>
     <string name="settings_lyrics_translation_app_language">App language</string>
     <string name="settings_lyrics_translation_app_language_detail">App language (%1$s)</string>
     <string name="settings_lyrics_translation_filter">Search languages</string>
