@@ -754,4 +754,8 @@
     <string name="menu_start_radio">Avvia radio</string>
     <string name="menu_add_speed_dial">Aggiungi ad Accesso rapido</string>
     <string name="menu_remove_speed_dial">Rimuovi da Accesso rapido</string>
+    <string name="import_from_folder">Cartella su questo dispositivo</string>
+    <string name="import_folder_empty">Nessuna musica trovata in questa cartella.</string>
+    <string name="import_folder_unsupported">Scegli una cartella nella memoria del dispositivo o sulla scheda SD.</string>
+    <string name="import_folder_permission">Melo ha bisogno di accedere alla musica del telefono per leggere una cartella.</string>
 </resources>

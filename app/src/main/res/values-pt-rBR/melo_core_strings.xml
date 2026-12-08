@@ -754,4 +754,8 @@
     <string name="menu_start_radio">Iniciar rádio</string>
     <string name="menu_add_speed_dial">Adicionar ao Acesso rápido</string>
     <string name="menu_remove_speed_dial">Remover do Acesso rápido</string>
+    <string name="import_from_folder">Pasta neste dispositivo</string>
+    <string name="import_folder_empty">Nenhuma música encontrada nesta pasta.</string>
+    <string name="import_folder_unsupported">Escolha uma pasta no armazenamento do dispositivo ou no cartão SD.</string>
+    <string name="import_folder_permission">O Melo precisa acessar as músicas deste celular para ler uma pasta.</string>
 </resources>
