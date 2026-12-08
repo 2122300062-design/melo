@@ -171,7 +171,8 @@ fun Modifier.meloGlass(
     if (options.style == MeloSurfaceStyle.SOLID || backdrop == null || !isGlassSupported()) {
         val solid = if (dark == null) page ?: MaterialTheme.colorScheme.surfaceContainer
             else if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
-        return background(solid, shape).border(EDGE_WIDTH, edge, shape)
+        // Clip like Glass/Frost and meloLightGlass: pressShade and other draws stay inside the shape.
+        return clip(shape).background(solid, shape).border(EDGE_WIDTH, edge, shape)
     }
     val density = LocalDensity.current
     if (options.style == MeloSurfaceStyle.FROST) {
