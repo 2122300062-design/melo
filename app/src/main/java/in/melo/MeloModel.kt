@@ -17,6 +17,7 @@ import `in`.melo.data.CatalogDetail
 import `in`.melo.data.CatalogStore
 import `in`.melo.data.FavoriteChange
 import `in`.melo.data.NetworkMonitor
+import `in`.melo.data.PendingFavorites
 import `in`.melo.data.SpotifyAuthRequired
 import `in`.melo.data.applyFavoriteChanges
 import `in`.melo.data.playlistMosaic
@@ -989,16 +990,11 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun savePendingFavorites() {
-        val pending = favoriteChanges.values.filter { it.confirmedAtMs == null }
-        preferences.edit {
-            putString(KEY_PENDING_LIKES, encodePins(pending.filter { it.saved }.map { it.item }))
-            putString(KEY_PENDING_UNLIKES, encodePins(pending.filterNot { it.saved }.map { it.item }))
-        }
+        PendingFavorites.save(preferences, favoriteChanges.values)
     }
 
     private fun loadPendingFavorites() {
-        decodePins(preferences.getString(KEY_PENDING_LIKES, null)).forEach { favoriteChanges[it.id] = FavoriteChange(it, true) }
-        decodePins(preferences.getString(KEY_PENDING_UNLIKES, null)).forEach { favoriteChanges[it.id] = FavoriteChange(it, false) }
+        PendingFavorites.load(preferences).forEach { favoriteChanges[it.item.id] = it }
     }
 
     private fun sendPendingFavorites() {
@@ -3062,7 +3058,6 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         const val TRACKS_YOUTUBE = "youtube"
         const val TRACKS_FILES = "files"
         private const val KEY_GUEST = "guest"
-        private const val KEY_PENDING_LIKES = "pending_likes"
         private const val KEY_SPOTIFY_PROFILE = "spotify_account_profile"
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"
         private const val YOUTUBE = "YouTube Music"
@@ -3070,7 +3065,6 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         private const val KEY_HOME_RECOMMENDATIONS = "home_recommendations"
         private const val KEY_HOME_CATEGORY_CHIPS = "home_category_chips"
         private const val KEY_HOME_FEED = "home_feed"
-        private const val KEY_PENDING_UNLIKES = "pending_unlikes"
         private const val KEY_YOUTUBE_PLAYLISTS = "youtube_playlists"
         private const val KEY_YOUTUBE_EDITABLE = "youtube_editable"
         private const val FAVORITE_LAG_MS = 2 * 60 * 1000L

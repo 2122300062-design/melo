@@ -33,6 +33,7 @@ import `in`.melo.data.ListeningHistoryStore
 import `in`.melo.data.LocalPlaylistStore
 import `in`.melo.data.Music
 import `in`.melo.data.MusicKind
+import `in`.melo.data.PendingFavorites
 import `in`.melo.data.decodePins
 import `in`.melo.data.encodePins
 import `in`.melo.data.isLocalPlaylist
@@ -178,11 +179,18 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         .setDisplayName(context.getString(name))
         .build()
 
-    /** Songs from YouTube Music and the device always; Spotify songs through the app's account. */
+    /** YouTube Music, device files and Spotify tracks; heart stays visible with the phone UI closed. */
     private fun canLike(track: Music) = track.isYouTubeTrack || track.isLocalTrack ||
-        (AutoBridge.toggleFavorite != null && track.id.startsWith("spotify:track:"))
+        track.id.startsWith("spotify:track:")
 
-    private fun isLiked(track: Music) = AutoBridge.isFavorite?.invoke(track.id) ?: deviceLikes().any { it.id == track.id }
+    private fun isLiked(track: Music): Boolean {
+        AutoBridge.isFavorite?.invoke(track.id)?.let { return it }
+        if (track.id.startsWith("spotify:track:")) {
+            val baseline = library()?.savedTrackUris?.contains(track.id) == true
+            return PendingFavorites.effectiveSaved(preferences, track.id, baseline)
+        }
+        return deviceLikes().any { it.id == track.id }
+    }
 
     private fun deviceLikes() = decodePins(preferences.getString(KEY_LIKES, null))
 
@@ -190,11 +198,18 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         val track = player.currentMediaItem?.let(::musicOf) ?: return
         if (!canLike(track)) return
         AutoBridge.toggleFavorite?.let { toggle -> toggle(track); return }
-        // The app is closed: the like is kept as the app keeps it, and YouTube Music hears of it.
+        if (track.id.startsWith("spotify:track:")) {
+            // Same pending queue MeloModel flushes to Spotify when the app opens.
+            PendingFavorites.toggle(preferences, track, currentlySaved = isLiked(track))
+            refreshButtons()
+            return
+        }
+        // YouTube Music / local: kept on the device, and YouTube Music hears of it when signed in.
         val likes = deviceLikes()
         val liked = likes.none { it.id == track.id }
         val next = if (liked) listOf(if (track.isLocalTrack) track else track.copy(mediaUri = null)) + likes else likes.filterNot { it.id == track.id }
         preferences.edit().putString(KEY_LIKES, encodePins(next)).apply()
+        refreshButtons()
         val videoId = track.youTubeVideoId ?: return
         if (!`in`.melo.data.youtube.YouTubeAccount.signedIn) return
         scope.launch(Dispatchers.IO) { runCatching { `in`.melo.data.youtube.YouTubeLibrary.like(videoId, liked) } }

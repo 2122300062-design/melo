@@ -8,6 +8,7 @@
  */
 package `in`.melo.data
 
+import android.content.SharedPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -163,6 +164,48 @@ private const val INITIAL_SAVED_TRACKS = 120
 
 /** A like or unlike the service has not reflected yet, whatever a library read says in the meantime. */
 internal data class FavoriteChange(val item: Music, val saved: Boolean, val confirmedAtMs: Long? = null)
+
+/**
+ * Spotify likes waiting for the next connection: same prefs MeloModel and Android Auto share when
+ * the phone UI is closed.
+ */
+internal object PendingFavorites {
+    const val KEY_LIKES = "pending_likes"
+    const val KEY_UNLIKES = "pending_unlikes"
+
+    fun load(prefs: SharedPreferences): List<FavoriteChange> {
+        val byId = LinkedHashMap<String, FavoriteChange>()
+        decodePins(prefs.getString(KEY_LIKES, null)).forEach { byId[it.id] = FavoriteChange(it, saved = true) }
+        decodePins(prefs.getString(KEY_UNLIKES, null)).forEach { byId[it.id] = FavoriteChange(it, saved = false) }
+        return byId.values.toList()
+    }
+
+    fun save(prefs: SharedPreferences, changes: Collection<FavoriteChange>) {
+        val pending = changes.filter { it.confirmedAtMs == null }
+        prefs.edit()
+            .putString(KEY_LIKES, encodePins(pending.filter { it.saved }.map { it.item }))
+            .putString(KEY_UNLIKES, encodePins(pending.filterNot { it.saved }.map { it.item }))
+            .apply()
+    }
+
+    fun toggle(prefs: SharedPreferences, item: Music, currentlySaved: Boolean) {
+        save(prefs, applyToggle(load(prefs), item, currentlySaved))
+    }
+
+    fun effectiveSaved(prefs: SharedPreferences, id: String, baselineSaved: Boolean): Boolean =
+        effectiveSaved(load(prefs), id, baselineSaved)
+
+    /** Applies a like/unlike on top of [pending]; the stored item drops [Music.mediaUri] unless local. */
+    fun applyToggle(pending: List<FavoriteChange>, item: Music, currentlySaved: Boolean): List<FavoriteChange> {
+        val stored = if (item.isLocalTrack) item else item.copy(mediaUri = null)
+        val byId = pending.associateBy { it.item.id }.toMutableMap()
+        byId[item.id] = FavoriteChange(stored, saved = !currentlySaved)
+        return byId.values.toList()
+    }
+
+    fun effectiveSaved(pending: List<FavoriteChange>, id: String, baselineSaved: Boolean): Boolean =
+        pending.firstOrNull { it.item.id == id }?.saved ?: baselineSaved
+}
 
 internal fun applyFavoriteChanges(content: HomeLibrary, changes: Collection<FavoriteChange>): HomeLibrary =
     changes.fold(content) { library, change ->
