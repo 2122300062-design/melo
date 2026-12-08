@@ -51,9 +51,10 @@ internal class StableSessionPlayer(
     /**
      * Set by a handoff, read once by the next [getState]. The two decks have
      * different period uids, so without it the move would be reported as a
-     * playlist change; a handoff is the queue moving on by itself.
+     * playlist change. [HandoffKind.AUTO] is the queue moving on by itself;
+     * [HandoffKind.SKIP] is a manual Next that must look like a seek.
      */
-    private var pendingAutoTransition = false
+    private var pendingHandoff: HandoffKind? = null
 
     /**
      * Why playWhenReady last changed on the delegate. Controllers act on it
@@ -76,12 +77,12 @@ internal class StableSessionPlayer(
         delegate.addListener(relay)
     }
 
-    fun switchTo(next: Player, autoTransition: Boolean = false) {
+    fun switchTo(next: Player, handoff: HandoffKind? = null) {
         if (released || next === delegate) return
         delegate.removeListener(relay)
         delegate = next
         next.addListener(relay)
-        pendingAutoTransition = autoTransition
+        pendingHandoff = handoff
         invalidateState()
     }
 
@@ -112,10 +113,16 @@ internal class StableSessionPlayer(
                 state
             }
         }
-        val autoTransition = pendingAutoTransition
-        pendingAutoTransition = false
+        val handoff = pendingHandoff
+        pendingHandoff = null
         return State.Builder()
-            .apply { if (autoTransition) setPositionDiscontinuity(Player.DISCONTINUITY_REASON_AUTO_TRANSITION, 0L) }
+            .apply {
+                when (handoff) {
+                    HandoffKind.AUTO -> setPositionDiscontinuity(Player.DISCONTINUITY_REASON_AUTO_TRANSITION, 0L)
+                    HandoffKind.SKIP -> setPositionDiscontinuity(Player.DISCONTINUITY_REASON_SEEK, 0L)
+                    null -> Unit
+                }
+            }
             .setAvailableCommands(
                 if (dac) p.availableCommands.buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build() else p.availableCommands
             )
