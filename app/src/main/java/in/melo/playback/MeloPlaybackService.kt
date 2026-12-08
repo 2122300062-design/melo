@@ -313,6 +313,8 @@ class MeloPlaybackService : MediaLibraryService() {
         }
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // Before the session: Auto must see the last track prepared (not IDLE / "tap to open").
+        seedLastQueueIfEmpty(this, player)
         val car = AutoLibrary(this, effectsScope)
         mediaSession = MediaLibrarySession.Builder(this, player, car).setSessionActivity(intent).build().also(car::attach)
         // The home-screen widgets and the Quick Settings tile draw what the player last did.

@@ -728,6 +728,21 @@ internal fun autoQueue(context: Context, tracks: List<Music>, index: Int, reorde
     return ordered.subList(from, to).map { mediaItem(it, false, ceiling, load) } to start - from
 }
 
+/**
+ * Loads [LastQueue] into an empty player and prepares it paused so Android Auto shows the last
+ * track instead of "tap to open". Does not play.
+ */
+internal fun seedLastQueueIfEmpty(context: Context, player: Player): Boolean {
+    if (player.mediaItemCount > 0) return false
+    val snapshot = LastQueue.load(context) ?: return false
+    val (queue, start) = autoQueue(context, snapshot.entries.map { it.track }, snapshot.index, reorder = false)
+    if (queue.isEmpty()) return false
+    player.playWhenReady = false
+    player.setMediaItems(queue, start, snapshot.positionMs)
+    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+    return true
+}
+
 /** One track as the player plays it, for a car adding to the queue. */
 internal fun playableItem(context: Context, track: Music): MediaItem = mediaItem(track, true, currentCeiling(context))
 

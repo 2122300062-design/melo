@@ -37,18 +37,19 @@ internal object LastQueue {
         val to = (current + KEEP_AHEAD + 1).coerceAtMost(entries.size)
         val json = JSONArray()
         entries.subList(from, to).forEach { json.put(it.toJson()) }
+        // commit(): Force-stop right after play must not lose the queue (apply() can).
         context.getSharedPreferences(QUEUE_FILE, Context.MODE_PRIVATE).edit()
             .putString("tracks", json.toString())
             .putInt("index", current - from)
             .putString("current", entries[current].track.id)
-            .apply()
+            .commit()
     }
 
     fun saveProgress(context: Context, trackId: String, positionMs: Long) {
         context.getSharedPreferences(PROGRESS_FILE, Context.MODE_PRIVATE).edit()
             .putString("track", trackId)
             .putLong("position", positionMs.coerceAtLeast(0))
-            .apply()
+            .commit()
     }
 
     fun load(context: Context): Snapshot? = runCatching {
