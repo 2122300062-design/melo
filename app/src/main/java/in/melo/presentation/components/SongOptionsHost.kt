@@ -10,6 +10,7 @@ package `in`.melo.presentation.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import `in`.melo.data.Music
@@ -30,9 +31,12 @@ fun SongOptionsHost(
     queueName: String,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onRemoveFromDial: (() -> Unit)? = null,
+    held: `in`.melo.sharedui.components.HeldItem? = null,
     onDismiss: () -> Unit,
 ) {
     val song = selected ?: return
+    // Opened by a hold on a tile or row: lift it into the menu. A tap on "more" opens the sheet.
+    val lifted = remember(selected) { held ?: `in`.melo.sharedui.components.LongPressOrigin.consume() }
     val saved by ui.model.favorites.collectAsStateWithLifecycle()
     val isFavorite = song.id in saved
     SongInfoBottomSheet(
@@ -52,6 +56,7 @@ fun SongOptionsHost(
         onStartRadio = { onDismiss(); ui.startRadio(song.toMusic()) { navController.openMusic(ui, it) } },
         onRemoveFromPlaylist = onRemoveFromPlaylist,
         onRemoveFromDial = onRemoveFromDial,
+        held = lifted,
     )
 }
 
@@ -62,12 +67,15 @@ fun MusicOptionsHost(
     navController: NavController,
     selected: Music?,
     onRemoveFromDial: (() -> Unit)? = null,
+    /** The tile that was held, to lift into the menu; null opens the sheet. */
+    held: `in`.melo.sharedui.components.HeldItem? = null,
     onDismiss: () -> Unit,
 ) {
     val item = selected ?: return
+    val lifted = remember(selected) { held ?: `in`.melo.sharedui.components.LongPressOrigin.consume() }
     if (item.kind == MusicKind.Track) {
         val song = item.toSong()
-        SongOptionsHost(ui, navController, song, listOf(song), item.title, null, onRemoveFromDial, onDismiss)
+        SongOptionsHost(ui, navController, song, listOf(song), item.title, null, onRemoveFromDial, lifted, onDismiss)
     } else {
         EntityOptionsSheet(
             item = item,
@@ -75,6 +83,7 @@ fun MusicOptionsHost(
             onOpen = { navController.openMusic(ui, item) },
             onStartRadio = { onDismiss(); ui.startRadio(item) { navController.openMusic(ui, it) } },
             onRemoveFromDial = onRemoveFromDial,
+            held = lifted,
             onDismiss = onDismiss,
         )
     }

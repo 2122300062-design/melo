@@ -366,8 +366,13 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         .map { it.canRefreshRecommendations }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, model.player.state.value.canRefreshRecommendations)
+    /** Where autoplay's songs begin in the queue, for the heading drawn above them. */
+    val autoplayFromId: StateFlow<String?> = model.player.state.map { it.autoplayFromId }.distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, null)
     val isRefreshingRecommendations: StateFlow<Boolean> get() = model.radioRefreshInProgress
     fun refreshRecommendations() = model.refreshRadioRecommendations()
+    fun chooseAutoplayStyle(id: String?) = model.setAutoplayStyle(id)
+    fun loadMoreAutoplay() = model.loadMoreAutoplay()
     fun nextSong() = if (casting) cast.next() else model.player.next()
     fun previousSong() = if (casting) cast.previous() else model.player.previous()
     /** The previous track itself, whatever the position in the current one (mini player swipe). */
@@ -379,6 +384,50 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
 
     fun toggleFavorite() { stablePlayerState.value.currentSong?.let(::toggleFavoriteSpecificSong) }
     fun toggleFavoriteSpecificSong(song: Song) = model.toggleFavorite(song.toMusic())
+
+    private val mutableDisliked = MutableStateFlow(uiPrefs.getStringSet(KEY_DISLIKED, emptySet()).orEmpty().toSet())
+    init { `in`.melo.data.AutoplayQueue.disliked = mutableDisliked.value }
+    /**
+     * Tracks the listener rated down. Rating one down is also a dislike on the YouTube Music account when one
+     * is connected, which steers YouTube's own recommendations; here it keeps the track out of autoplay and
+     * radio. Only the track playing now is skipped, and only when the rating is added.
+     */
+    val dislikedIds: StateFlow<Set<String>> = mutableDisliked.asStateFlow()
+    fun toggleDislike(song: Song) {
+        val now = song.id !in mutableDisliked.value
+        val videoId = `in`.melo.data.youtube.SongInfoRepository.videoIdOf(song)
+        // A Spotify track is also kept out under the YouTube recording it plays from, which is what radios list.
+        val keys = setOfNotNull(song.id, videoId?.let { `in`.melo.data.youtube.YTM_TRACK_PREFIX + it })
+        mutableDisliked.update { if (now) it + keys else it - keys }
+        `in`.melo.data.AutoplayQueue.disliked = mutableDisliked.value
+        uiPrefs.edit { putStringSet(KEY_DISLIKED, mutableDisliked.value) }
+        if (now && song.id in model.favorites.value) model.toggleFavorite(song.toMusic())
+        videoId?.takeIf { `in`.melo.data.youtube.YouTubeAccount.signedIn }?.let { videoId ->
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try { `in`.melo.data.youtube.YouTubeLibrary.rate(videoId, if (now) "like/dislike" else "like/removelike") }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (auth: `in`.melo.data.youtube.YouTubeAuthRequired) { /* the account is asked to sign in again by the next library call */ }
+                // The dislike stays on the device; the account takes it the next time it is changed.
+                catch (failure: java.io.IOException) {
+                    `in`.melo.data.diagnostics.DiagnosticLog.record("youtube-library", "dislike ${failure.javaClass.simpleName}")
+                }
+            }
+        }
+        if (now && stablePlayerState.value.currentSong?.id == song.id) nextSong()
+        sendToast(context.getString(if (now) R.string.song_menu_disliked else R.string.song_menu_dislike_removed))
+    }
+
+    private val mutableCachedIds = MutableStateFlow<Set<String>>(emptySet())
+    /** Whether the track has audio kept in the listening cache; read when a track's menu opens. */
+    fun refreshCachedAudio() {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { mutableCachedIds.value = AudioCache.entries(context).map { it.track.id }.toSet() }
+    }
+    val cachedAudioIds: StateFlow<Set<String>> = mutableCachedIds.asStateFlow()
+    fun removeSongFromCache(song: Song) {
+        AudioCache.remove(context, listOf(song.id))
+        mutableCachedIds.update { it - song.id }
+        sendToast(context.getString(R.string.song_menu_cache_removed))
+    }
 
     /** Adds whatever [item] holds to a local playlist, which accepts Spotify and local tracks alike. */
     fun addToLocalPlaylist(playlistId: String, item: Music) = withTracks(item) { tracks ->
@@ -741,6 +790,7 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         private const val KEY_HISTORY = "search_history"
         private const val KEY_HISTORY_ITEMS = "search_history_items"
         private const val KEY_LYRICS_OFFSET = "lyrics_offset_"
+        private const val KEY_DISLIKED = "disliked_tracks"
         const val KEY_PLAYLIST_SORT = "playlist_sort_"
         private const val KEY_QUALITY = "measured_quality"
         private const val MAX_HISTORY = 30

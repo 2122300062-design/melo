@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -102,7 +103,7 @@ internal fun ShelfCoverCard(item: Music, ui: PlayerViewModel, modifier: Modifier
 @Composable
 internal fun ShelfListRow(item: Music, ui: PlayerViewModel, onClick: () -> Unit, onLongClick: () -> Unit) {
     val shape = MeloLayout.ArtworkShape
-    Box(Modifier.fillMaxWidth().padding(horizontal = MeloLayout.PageGutter).clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = MeloLayout.PageGutter).clip(shape).longPressMenuClickable(onClick = onClick, onLongClick = onLongClick)) {
         Row(Modifier.padding(MeloLayout.Space2), verticalAlignment = Alignment.CenterVertically) {
             Cover(item, ui, MaterialTheme.colorScheme.surfaceContainerHighest,
                 if (item.kind == MusicKind.Artist) CircleShape else MeloLayout.ArtworkShape, Modifier.size(58.dp))

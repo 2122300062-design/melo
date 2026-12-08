@@ -178,7 +178,8 @@ fun MeloChip(
     val foreground by animateColorAsState(
         if (selected) selectedInk else colors.label, MeloMotion.fast(), label = "chipForeground",
     )
-    val glassy = washAccent != null && !selected
+    val styled = `in`.melo.ui.glass.LocalMeloSurface.current.style != `in`.melo.ui.glass.MeloSurfaceStyle.GLASS
+    val glassy = (washAccent != null || styled) && !selected
     Box(
         modifier = modifier
             .heightIn(min = MeloLayout.ControlSize)
@@ -257,7 +258,10 @@ private fun WashChip(label: String, selected: Boolean, onClick: () -> Unit, modi
     Box(
         modifier = modifier
             .heightIn(min = MeloLayout.ControlSize)
-            .selectable(selected = selected, enabled = enabled, role = Role.Tab) {
+            .selectable(
+                selected = selected, enabled = enabled, role = Role.Tab,
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+            ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },

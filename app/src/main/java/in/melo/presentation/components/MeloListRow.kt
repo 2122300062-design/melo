@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.components
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -102,13 +103,11 @@ fun MeloListRow(
                 else Modifier
             )
             .semantics { selected = isSelectionMode && isSelected }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                role = Role.Button,
+            .longPressMenuClickable(
                 onClick = { if (isSelectionMode) onSelectionToggle() else onClick() },
                 onLongClick = onLongClick,
-            )
-            .meloPress(interactionSource),
+                interactionSource = interactionSource,
+            ),
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = MeloLayout.RowMinHeight)) {
             Row(

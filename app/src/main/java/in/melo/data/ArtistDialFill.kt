@@ -63,8 +63,8 @@ object ArtistDialFill {
                 ?.let { YouTubePages.rememberedRelations(it)?.artists }
                 .orEmpty().mapNotNull(::asArtist)
             val credited = related.ifEmpty {
-                listOfNotNull(entry.track.subtitle.split(" · ", ",", ";", " & ").firstOrNull()
-                    ?.trim()?.takeIf(String::isNotBlank)?.let { byName[key(it)] })
+                listOfNotNull(`in`.melo.data.ArtistCredits.primary(entry.track.subtitle)
+                    .trim().takeIf(String::isNotBlank)?.let { byName[key(it)] })
             }
             credited.forEach { artist ->
                 // Known artists keep the photo Melo already has for them.

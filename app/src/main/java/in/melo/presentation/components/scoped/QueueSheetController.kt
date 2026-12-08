@@ -72,6 +72,8 @@ internal class QueueSheetController(
     suspend fun syncOffsetToVisibility() {
         val hiddenOffset = hiddenOffsetProvider()
         if (hiddenOffset <= 0f) return
+        // Mid-animation the target already accounts for the new size; a snap here would stop it short.
+        if (queueSheetOffset.isRunning) return
         val targetOffset = if (showQueueSheetProvider()) {
             // If open was requested before we knew the measured height, offset can still be off-range.
             // In that case, honor the open request by snapping to fully expanded.

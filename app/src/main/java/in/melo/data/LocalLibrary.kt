@@ -127,7 +127,7 @@ class LocalLibrary(context: Context) {
                     title = cursor.getString(1).orEmpty().ifBlank { "#$id" },
                     subtitle = cursor.getString(2).orEmpty().takeUnless { it == MediaStore.UNKNOWN_STRING }.orEmpty(),
                     kind = MusicKind.Track,
-                    imageUrl = ContentUris.withAppendedId(ALBUM_ART, cursor.getLong(4)).toString(),
+                    imageUrl = localTrackArt(id),
                     durationMs = cursor.getInt(5),
                     album = cursor.getString(3).orEmpty(),
                     mediaUri = ContentUris.withAppendedId(collection, id).toString(),
@@ -143,7 +143,6 @@ class LocalLibrary(context: Context) {
     }
 
     companion object {
-        private val ALBUM_ART = "content://media/external/audio/albumart".toUri()
         val PERMISSION: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
             Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     }

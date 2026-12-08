@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shared_search_hint">Künstler, Songs, Songtexte und mehr</string>
+    <string name="shared_search">Suchen</string>
+    <string name="shared_clear_search">Suche löschen</string>
+</resources>

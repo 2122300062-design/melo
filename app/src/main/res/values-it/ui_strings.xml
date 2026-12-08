@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="album_cover_for">Copertina di %1$s</string>
-    <string name="album_detail_meta_line">%1$s · %2$s</string>
     <string name="artist_picker_count_multiple">%1$d artisti</string>
     <string name="artist_picker_count_single">1 artista</string>
     <string name="artist_picker_primary_label">Artista principale</string>
@@ -22,7 +20,6 @@
     <string name="cast_connecting_ellipsis">Connessione…</string>
     <string name="cast_connectivity">Connettività</string>
     <string name="cast_disconnect">Disconnetti</string>
-    <string name="cast_local_playback">Riproduzione locale</string>
     <string name="cast_nearby_devices">Dispositivi nelle vicinanze</string>
     <string name="cast_paused">In pausa</string>
     <string name="cast_perm_body">Consenti a Melo di vedere i dispositivi nelle vicinanze e la rete Wi‑Fi attuale per mantenere sincronizzati trasmissione, audio Bluetooth e altoparlanti.</string>
@@ -94,9 +91,7 @@
     <string name="common_settings">Impostazioni</string>
     <string name="common_shuffle">Casuale</string>
     <string name="common_shuffle_play">Riproduzione casuale</string>
-    <string name="common_shuffle_play_album">Riproduci album in ordine casuale</string>
     <string name="common_undo">Annulla</string>
-    <string name="common_unknown_album">Album sconosciuto</string>
     <string name="common_unknown_artist">Artista sconosciuto</string>
     <string name="common_unknown_track">Brano sconosciuto</string>
     <string name="equalizer_action_rename">Rinomina</string>
@@ -147,7 +142,6 @@
     <string name="library_cd_create_new_playlist">Crea nuova playlist</string>
     <string name="library_cd_import_m3u_playlist">Importa una playlist</string>
     <string name="library_cd_locate_current_song">Trova brano corrente</string>
-    <string name="library_cd_open_settings">Impostazioni</string>
     <string name="library_search_open">Cerca in questa sezione</string>
     <string name="library_search_close">Chiudi ricerca</string>
     <string name="library_search_hint">Cerca in %1$s</string>
@@ -252,9 +246,7 @@
     <string name="playlist_dismissed_message">Playlist chiusa</string>
     <string name="playlist_empty_title">Questa playlist è vuota.</string>
     <string name="queue_action_clear_queue">Svuota coda</string>
-    <string name="queue_action_locate_current_song">Trova brano corrente</string>
     <string name="queue_cd_dismiss_song">Rimuovi brano</string>
-    <string name="queue_cd_more_action">Altre azioni</string>
     <string name="queue_cd_remove_from_playlist">Rimuovi dalla playlist</string>
     <string name="queue_cd_reorder_song">Riordina brano</string>
     <string name="queue_cd_sleep_timer_action">Timer di spegnimento</string>
@@ -265,7 +257,6 @@
     <string name="queue_dialog_clear_queue_title">Svuota coda</string>
     <string name="queue_empty_label">La coda è vuota.</string>
     <string name="queue_more_options_for_song">Altre opzioni per %1$s</string>
-    <string name="queue_next_up_label">Prossimi in coda</string>
     <string name="queue_save_as_playlist_deselect_all">Deseleziona tutto</string>
     <string name="queue_save_as_playlist_format">Salva come: %1$s</string>
     <plurals name="queue_save_as_playlist_n_songs_selected">
@@ -292,15 +283,11 @@
     </plurals>
     <string name="search_action_clear_all">Cancella tutto</string>
     <string name="search_artist_kind">Artista</string>
-    <string name="search_cd_clear_search_query">Cancella ricerca</string>
     <string name="search_cd_artist_image_for_name">Immagine artista per %1$s</string>
     <string name="search_cd_delete_search_history_item">Elimina elemento dalla cronologia delle ricerche</string>
-    <string name="search_cd_no_results">Nessun risultato</string>
     <string name="search_cd_play_artist">Riproduci artista</string>
     <string name="search_cd_play_playlist">Riproduci playlist</string>
     <string name="search_cd_playlist_art_for_name">Copertina playlist per %1$s</string>
-    <string name="search_cd_search_history_icon">Cronologia</string>
-    <string name="search_cd_search_icon">Cerca</string>
     <string name="search_no_results_for_query">Nessun risultato per \"%1$s\"</string>
     <string name="search_nothing_found">Nessun risultato</string>
     <string name="search_playlist_kind">Playlist</string>
@@ -319,7 +306,6 @@
     <string name="settings_carousel_style_subtitle">Scegli quante copertine adiacenti si intravedono nel lettore.</string>
     <string name="settings_category_appearance_subtitle">Icona app, tema, lettore, testi, elenchi e barra di navigazione</string>
     <string name="settings_category_appearance_title">Aspetto</string>
-    <string name="settings_category_backup_subtitle">Esegui il backup e ripristina i tuoi dati</string>
     <string name="settings_category_backup_title">Backup e ripristino</string>
     <string name="settings_category_behavior_subtitle">Scheda iniziale, gesti e vibrazione</string>
     <string name="settings_category_behavior_title">Generali</string>
@@ -374,24 +360,14 @@
     <string name="settings_show_player_file_info_title">Mostra info file nel lettore</string>
     <string name="settings_show_queue_history_subtitle">Mostra i brani riprodotti in precedenza nella coda.</string>
     <string name="settings_show_queue_history_title">Mostra cronologia coda</string>
+    <string name="settings_autoplay_similar_subtitle">Continua con brani correlati quando la coda finisce.</string>
+    <string name="settings_autoplay_similar_title">Riproduci automaticamente brani simili</string>
     <string name="settings_show_scrollbar_subtitle">Scorri rapidamente attraverso elenchi lunghi.</string>
     <string name="settings_show_scrollbar_title">Mostra barra di scorrimento</string>
     <string name="settings_tap_bg_closes_subtitle">Tocca fuori dal lettore per chiuderlo.</string>
     <string name="settings_tap_bg_closes_title">Tocca lo sfondo per chiudere il lettore</string>
     <string name="settings_theme_dark">Tema scuro</string>
     <string name="settings_theme_light">Tema chiaro</string>
-    <string name="sleep_timer_cancel_timer">Annulla timer</string>
-    <string name="sleep_timer_cd_switch_on">Attiva</string>
-    <string name="sleep_timer_custom_time">Durata personalizzata</string>
-    <string name="sleep_timer_end_of_current_track">Fine del brano corrente</string>
-    <string name="sleep_timer_n_minutes_format">%1$d minuti</string>
-    <string name="sleep_timer_play_count_label">Conteggio riproduzioni: %1$s</string>
-    <plurals name="sleep_timer_play_count_n_times">
-        <item quantity="one">%d volta</item>
-        <item quantity="many">%d volte</item>
-        <item quantity="other">%d volte</item>
-    </plurals>
-    <string name="sleep_timer_play_count_one_time">1 volta</string>
     <string name="sleep_timer_title">Timer di spegnimento</string>
     <string name="sleep_timer_after_song">Dopo questo brano</string>
     <string name="sleep_timer_after_songs">Dopo %1$d brani</string>
@@ -408,20 +384,16 @@
     <string name="sleep_timer_start">Avvia timer</string>
     <string name="sleep_timer_less">Meno</string>
     <string name="sleep_timer_more">Più</string>
-    <string name="sleep_timer_ui_set_custom_duration">Imposta durata personalizzata</string>
-    <string name="sleep_timer_zero_minutes_format">Timer</string>
     <string name="song_info_action_add_to_queue">Aggiungi alla coda</string>
     <string name="song_info_action_play">Riproduci</string>
     <string name="song_info_action_queue_next">Successivo</string>
     <string name="song_info_album_label">Album</string>
-    <string name="song_info_artist_label">Artista</string>
     <string name="song_info_cd_add_to_favorites">Aggiungi ai preferiti</string>
     <string name="song_info_cd_add_to_queue">Aggiungi alla coda</string>
     <string name="song_info_cd_play">Riproduci brano</string>
     <string name="song_info_cd_queue_next">Riproduci dopo in coda</string>
     <string name="song_info_cd_remove_from_favorites">Rimuovi dai preferiti</string>
     <string name="song_info_cd_share_song_file">Condividi file del brano</string>
-    <string name="song_info_duration_label">Durata</string>
     <string name="sort_display_album">Album</string>
     <string name="sort_display_album_za">Album (Z-A)</string>
     <string name="sort_display_artist">Artista</string>
@@ -477,7 +449,6 @@
     <string name="settings_logout_confirm">Disconnettersi da Spotify?</string>
     <string name="google_disconnect_confirm">Disconnettere l\’account Google?</string>
     <string name="google_disconnect_action">Disconnetti</string>
-    <string name="settings_youtube_account_refresh">YouTube Music · Tocca per aggiornare la libreria</string>
     <string name="settings_logout_spotify">Disconnettiti da Spotify</string>
     <string name="settings_app_style_title">Stile app</string>
     <string name="settings_app_style_subtitle">Il materiale di barre, menu e schede.</string>
@@ -631,4 +602,5 @@
     <string name="playback_skipped_not_found">«%1$s» saltato: non trovato su YouTube Music</string>
     <string name="playback_skipped_unavailable">«%1$s» saltato: non disponibile su YouTube</string>
     <string name="onboarding_consent_crash_reports">Le segnalazioni di arresti anomali vanno a Firebase Crashlytics per poterli correggere. Non contengono dati personali e puoi disattivarle in Impostazioni › Privacy.</string>
+    <string name="library_recently_added">Aggiunti di recente</string>
 </resources>

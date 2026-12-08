@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import `in`.melo.presentation.viewmodel.ColorSchemePair
+import `in`.melo.sharedui.theme.DarkPalette
+import `in`.melo.sharedui.theme.LightPalette
 import androidx.core.graphics.ColorUtils
 
 val LocalMeloDarkTheme = staticCompositionLocalOf { false }
@@ -80,7 +82,7 @@ fun MeloStatusBarStyle(
 // white page, #F2F2F7 grouped surfaces, #6E6E73 second-line text.
 // The accent stays monochrome (Melo's own identity); it is the primary role, so
 // changing it here changes it everywhere.
-val DarkColorScheme = darkColorScheme(
+private val BaseDarkColorScheme = darkColorScheme(
     primary = Color(0xFFFAFAFA), onPrimary = Color(0xFF111111),
     primaryContainer = Color(0xFF2C2C2E), onPrimaryContainer = Color(0xFFFAFAFA),
     secondary = Color(0xFFD1D1D6), onSecondary = Color(0xFF111111),
@@ -107,7 +109,7 @@ val DarkColorScheme = darkColorScheme(
     onTertiaryFixed = Color(0xFF111111), onTertiaryFixedVariant = Color(0xFF2C2C2E),
 )
 
-val LightColorScheme = lightColorScheme(
+private val BaseLightColorScheme = lightColorScheme(
     primary = Color(0xFF111111), onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFE5E5EA), onPrimaryContainer = Color(0xFF111111),
     secondary = Color(0xFF3A3A3C), onSecondary = Color(0xFFFFFFFF),
@@ -132,6 +134,19 @@ val LightColorScheme = lightColorScheme(
     onSecondaryFixed = Color(0xFFFFFFFF), onSecondaryFixedVariant = Color(0xFFE5E5EA),
     tertiaryFixed = Color(0xFF111111), tertiaryFixedDim = Color(0xFF111111),
     onTertiaryFixed = Color(0xFFFFFFFF), onTertiaryFixedVariant = Color(0xFFE5E5EA),
+)
+
+// The page, surface and line colours come from the shared palette, so every screen draws from one set.
+val DarkColorScheme = BaseDarkColorScheme.copy(
+    background = DarkPalette.background, surface = DarkPalette.surface,
+    surfaceVariant = DarkPalette.surfaceVariant, onSurfaceVariant = DarkPalette.onSurfaceVariant,
+    outline = DarkPalette.outline,
+)
+
+val LightColorScheme = BaseLightColorScheme.copy(
+    background = LightPalette.background, surface = LightPalette.surface,
+    surfaceVariant = LightPalette.surfaceVariant, onSurfaceVariant = LightPalette.onSurfaceVariant,
+    outline = LightPalette.outline,
 )
 
 @Composable

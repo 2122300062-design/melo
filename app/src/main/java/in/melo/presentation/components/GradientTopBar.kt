@@ -373,12 +373,13 @@ fun MeloTopActionsCapsule(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier.meloPageGlass(CircleShape),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+    `in`.melo.sharedui.theme.PageChromeTheme {
+        Row(
+            modifier = modifier.meloPageGlass(CircleShape),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -446,12 +447,12 @@ private fun HomeDialSettingsOverlay(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val panelTop = statusInset + 10.dp
+            val panelTop = statusInset + 8.dp
             val availableHeight = maxHeight - panelTop - navigationInset - 16.dp
             // Let the home-dial controls use the screen below the system bars so the whole menu
             // fits without scrolling on normal phone layouts. Keep the scroll fallback for short windows.
             val panelMaxHeight = availableHeight.coerceAtLeast(220.dp)
-            val panelWidth = minOf(maxWidth * 0.72f, maxWidth - 24.dp, 288.dp)
+            val panelWidth = minOf(maxWidth * 0.72f, maxWidth - 32.dp, 288.dp)
             val shape = MeloLayout.PanelShape
             val noRipple = remember { MutableInteractionSource() }
             Box(
@@ -469,7 +470,7 @@ private fun HomeDialSettingsOverlay(
                 modifier = Modifier.align(Alignment.TopEnd).zIndex(2f),
             ) {
                 Surface(
-                    modifier = Modifier.padding(top = panelTop, end = 12.dp)
+                    modifier = Modifier.padding(top = panelTop, end = 16.dp)
                         .width(panelWidth)
                         .heightIn(max = panelMaxHeight)
                         .meloPopupPanel(shape, frost),
@@ -535,10 +536,10 @@ private fun HomeAccountMenuOverlay(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val panelTop = statusInset + 10.dp
+            val panelTop = statusInset + 8.dp
             val availableHeight = maxHeight - panelTop - navigationInset - 16.dp
             val panelMaxHeight = minOf(maxHeight * 0.72f, availableHeight).coerceAtLeast(250.dp)
-            val panelWidth = (maxWidth - 24.dp).coerceAtLeast(0.dp)
+            val panelWidth = (maxWidth - 32.dp).coerceAtLeast(0.dp)
             val shape = MeloLayout.PanelShape
             val noRipple = remember { MutableInteractionSource() }
             Box(
@@ -556,7 +557,7 @@ private fun HomeAccountMenuOverlay(
                 modifier = Modifier.align(Alignment.TopEnd).zIndex(2f),
             ) {
                 Surface(
-                    modifier = Modifier.padding(top = panelTop, end = 12.dp)
+                    modifier = Modifier.padding(top = panelTop, end = 16.dp)
                         .width(panelWidth)
                         .heightIn(max = panelMaxHeight)
                         .meloPopupPanel(shape, frost),

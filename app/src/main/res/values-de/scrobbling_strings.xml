@@ -25,7 +25,6 @@
     <string name="scrobbling_username">Benutzername</string>
     <string name="scrobbling_password">Passwort</string>
     <string name="scrobbling_token">Benutzer-Token</string>
-    <string name="scrobbling_token_message">Füge dein ListenBrainz-Benutzer-Token ein, das du in deinen ListenBrainz-Einstellungen findest. Es bleibt verschlüsselt auf diesem Gerät.</string>
     <string name="scrobbling_get_token">Mein Token holen</string>
     <string name="scrobbling_create_account">Konto erstellen</string>
     <string name="scrobbling_api_key">API-Schlüssel</string>
@@ -39,4 +38,16 @@
     <string name="scrobbling_signing_in">Anmeldung läuft…</string>
     <string name="scrobbling_sign_in_failed">Anmeldung fehlgeschlagen. Prüfe deine Angaben und die Verbindung.</string>
     <string name="scrobbling_wrong_login">Falscher Benutzername oder falsches Passwort.</string>
+    <string name="scrobbling_web_connect">%1$s öffnen</string>
+    <string name="scrobbling_web_message">Melo öffnet %1$s in deinem Browser. Tippe dort auf Zulassen und kehre dann zu Melo zurück. Kein Passwort nötig.</string>
+    <string name="scrobbling_web_waiting">Warte auf Freigabe… Tippe in deinem Browser bei %1$s auf Zulassen und kehre dann zu Melo zurück.</string>
+    <string name="scrobbling_web_open_again">%1$s erneut öffnen</string>
+    <string name="scrobbling_web_finish">Anmeldung abschließen</string>
+    <string name="scrobbling_web_checking">Wird geprüft…</string>
+    <string name="scrobbling_web_not_approved">Melo ist noch nicht freigegeben. Tippe bei %1$s auf Zulassen und dann auf Anmeldung abschließen.</string>
+    <string name="scrobbling_web_expired">Diese Anmeldeanfrage ist abgelaufen oder wurde abgelehnt. Bitte starte erneut.</string>
+    <string name="scrobbling_no_browser">Kein Browser gefunden, um die Seite zu öffnen.</string>
+    <string name="scrobbling_other_ways">Andere Anmeldemöglichkeiten</string>
+    <string name="scrobbling_other_ways_hide">Andere Anmeldemöglichkeiten ausblenden</string>
+    <string name="scrobbling_token_message_auto">Tippe auf die Schaltfläche unten und kopiere dein Benutzer-Token aus den ListenBrainz-Einstellungen. Wenn du zurückkommst, übernimmt Melo es aus der Zwischenablage, oder du fügst es unten ein. Es bleibt verschlüsselt auf diesem Gerät.</string>
 </resources>

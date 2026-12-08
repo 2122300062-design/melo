@@ -25,7 +25,6 @@
     <string name="scrobbling_username">Username</string>
     <string name="scrobbling_password">Password</string>
     <string name="scrobbling_token">User token</string>
-    <string name="scrobbling_token_message">Paste your ListenBrainz user token, found in your ListenBrainz settings. It stays encrypted on this device.</string>
     <string name="scrobbling_get_token">Get my token</string>
     <string name="scrobbling_create_account">Create an account</string>
     <string name="scrobbling_api_key">API key</string>
@@ -39,4 +38,16 @@
     <string name="scrobbling_signing_in">Signing in…</string>
     <string name="scrobbling_sign_in_failed">Couldn’t sign in. Check your details and connection.</string>
     <string name="scrobbling_wrong_login">Wrong username or password.</string>
+    <string name="scrobbling_web_connect">Open %1$s</string>
+    <string name="scrobbling_web_message">Melo opens %1$s in your browser. Tap Allow there, then come back to Melo. No password needed.</string>
+    <string name="scrobbling_web_waiting">Waiting for approval… Tap Allow on %1$s in your browser, then come back to Melo.</string>
+    <string name="scrobbling_web_open_again">Open %1$s again</string>
+    <string name="scrobbling_web_finish">Finish sign-in</string>
+    <string name="scrobbling_web_checking">Checking…</string>
+    <string name="scrobbling_web_not_approved">Melo isn’t allowed yet. Tap Allow on %1$s, then tap Finish sign-in.</string>
+    <string name="scrobbling_web_expired">That sign-in request expired or was declined. Please start again.</string>
+    <string name="scrobbling_no_browser">No browser found to open the page.</string>
+    <string name="scrobbling_other_ways">Other ways to sign in</string>
+    <string name="scrobbling_other_ways_hide">Hide other ways to sign in</string>
+    <string name="scrobbling_token_message_auto">Tap Get my token and copy your user token from the ListenBrainz settings page. When you come back, Melo picks it up from the clipboard, or paste it below. It stays encrypted on this device.</string>
 </resources>

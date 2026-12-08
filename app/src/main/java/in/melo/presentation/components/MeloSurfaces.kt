@@ -39,35 +39,37 @@ val LocalSurfaceGradients = staticCompositionLocalOf { true }
 val LocalMeloGrouped = staticCompositionLocalOf { false }
 
 /**
- * An inset grouped list in the Apple style: one rounded surface holding its rows, each
- * separated by a hairline that starts at the text inset rather than the edge.
+ * A segmented grouped list: each row on its own surface, round at the group's ends and
+ * tight between rows, with a small gap between them.
  */
 @Composable
 fun MeloGroupedList(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val separator = colors.separator
-    val inset = with(androidx.compose.ui.platform.LocalDensity.current) { MeloLayout.PageGutter.roundToPx() }
-    androidx.compose.ui.layout.SubcomposeLayout(
-        modifier.fillMaxWidth().clip(MeloLayout.PanelShape).background(pageCardColor(colors.surfaceContainer)),
-    ) { constraints ->
+    val fill = pageCardColor(MaterialTheme.colorScheme.surfaceContainer)
+    androidx.compose.ui.layout.SubcomposeLayout(modifier.fillMaxWidth()) { constraints ->
         val loose = constraints.copy(minWidth = constraints.maxWidth, minHeight = 0,
             maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
+        // Rows a search has emptied measure to nothing and take no segment.
         val rows = subcompose("rows") {
             androidx.compose.runtime.CompositionLocalProvider(LocalMeloGrouped provides true) { content() }
         }.map { it.measure(loose) }.filter { it.height > 0 }
-        val lineWidth = (constraints.maxWidth - inset).coerceAtLeast(0)
-        val lines = subcompose("lines") {
-            repeat((rows.size - 1).coerceAtLeast(0)) {
-                Box(Modifier.fillMaxWidth().height(MeloLayout.Hairline).background(separator))
+        val gap = `in`.melo.sharedui.components.SEGMENT_ROW_GAP.roundToPx()
+        // Each row on its own segment: round outside, tight between rows, a hair of gap apart.
+        val segments = subcompose("segments") {
+            rows.forEachIndexed { index, _ ->
+                Box(Modifier.fillMaxSize().background(fill, `in`.melo.sharedui.components.segmentShape(index, rows.size)))
             }
-        }.map { it.measure(androidx.compose.ui.unit.Constraints.fixedWidth(lineWidth)) }
-        val height = rows.sumOf { it.height }
+        }.mapIndexed { index, it -> it.measure(androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth, rows[index].height)) }
+        val height = rows.sumOf { it.height } + gap * (rows.size - 1).coerceAtLeast(0)
         layout(constraints.maxWidth, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
             var y = 0
             rows.forEachIndexed { index, row ->
-                row.placeRelative(0, y)
-                y += row.height
-                lines.getOrNull(index)?.placeRelative(inset, y - lines[index].height)
+                segments[index].placeRelative(0, y)
+                // Clipped to its segment, so a row's press fill takes the same shape.
+                row.placeRelativeWithLayer(0, y) {
+                    shape = `in`.melo.sharedui.components.segmentShape(index, rows.size)
+                    clip = true
+                }
+                y += row.height + gap
             }
         }
     }
@@ -149,6 +151,7 @@ fun meloPageBarColors(): TopAppBarColors =
 @Composable
 fun barMaterialColor(): Color {
     val colors = MaterialTheme.colorScheme
+    `in`.melo.sharedui.theme.pageChromeFill()?.let { return it.copy(alpha = BarAlpha) }
     return if (`in`.melo.ui.theme.LocalMeloDarkTheme.current) colors.surfaceContainerHigh.copy(alpha = BarAlpha)
     else colors.surface.copy(alpha = BarAlpha)
 }

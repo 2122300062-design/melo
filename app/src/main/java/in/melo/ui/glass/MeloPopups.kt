@@ -137,7 +137,7 @@ fun meloMenuColors(): MeloMenuColors =
     if (MaterialTheme.colorScheme.background.luminance() < 0.5f) DarkMenu else LightMenu
 
 /** How hard the app behind is blurred while a menu, or an alert, is up. */
-private val MenuBlur = 14.dp
+internal val MenuBlur = 14.dp
 private val AlertBlur = 18.dp
 
 /** A menu's silhouette, and an alert's. */
@@ -491,7 +491,7 @@ fun MeloAlertDialog(
                 Box(
                     Modifier.weight(1f).heightIn(min = 52.dp).padding(4.dp),
                     contentAlignment = Alignment.Center,
-                ) { dismissButton() }
+                ) { CompositionLocalProvider(LocalMeloAlertAction provides MeloAlertAction.Dismiss) { dismissButton() } }
             }
             Box(
                 Modifier
@@ -504,9 +504,17 @@ fun MeloAlertDialog(
                     )
                     .padding(4.dp),
                 contentAlignment = Alignment.Center,
-            ) { confirmButton() }
+            ) { CompositionLocalProvider(LocalMeloAlertAction provides MeloAlertAction.Confirm) { confirmButton() } }
         }
     }
 }
+
+/**
+ * The half of an alert's button row a button sits in, or null outside an alert. A button
+ * there is a plain word as on iOS, with no pill: the confirm word in semibold.
+ */
+enum class MeloAlertAction { Dismiss, Confirm }
+
+val LocalMeloAlertAction = androidx.compose.runtime.staticCompositionLocalOf<MeloAlertAction?> { null }
 
 private fun Color.orElse(fallback: Color): Color = if (this == Color.Unspecified) fallback else this

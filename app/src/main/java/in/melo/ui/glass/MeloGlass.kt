@@ -167,14 +167,15 @@ fun Modifier.meloGlass(
     val options = LocalMeloSurface.current
     val isDark = isDark(dark)
     val edge = surfaceEdgeColor(isDark)
+    val page = if (dark == null) `in`.melo.sharedui.theme.pageChromeFill() else null
     if (options.style == MeloSurfaceStyle.SOLID || backdrop == null || !isGlassSupported()) {
-        val solid = if (dark == null) MaterialTheme.colorScheme.surfaceContainer
+        val solid = if (dark == null) page ?: MaterialTheme.colorScheme.surfaceContainer
             else if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
         return background(solid, shape).border(EDGE_WIDTH, edge, shape)
     }
     val density = LocalDensity.current
     if (options.style == MeloSurfaceStyle.FROST) {
-        val fill = frostFill(isDark, carriesText).over(underlay)
+        val fill = frostFill(isDark, carriesText, if (dark == null) page ?: MaterialTheme.colorScheme.surface else null).over(underlay)
         val blurPx = with(density) { FROST_BLUR_DP.dp.toPx() } * RESOLUTION_SCALE
         return drawBackdrop(
             backdrop = backdrop,
@@ -210,11 +211,24 @@ fun Modifier.meloGlass(
     )
 }
 
+/** The App style a control is drawn in. Below Android 12 there is no blur, so every style is Solid. */
+@Composable
+@ReadOnlyComposable
+fun controlSurfaceStyle(): MeloSurfaceStyle =
+    if (isGlassSupported()) LocalMeloSurface.current.style else MeloSurfaceStyle.SOLID
+
+/** Frost on a control: a matte, even veil, no sheen, a hairline round it. */
+fun frostControlVeil(dark: Boolean): Color =
+    if (dark) Color.Black.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.62f)
+
+/** Solid on a control: an opaque ground, nothing showing through. */
+fun solidControlGround(dark: Boolean): Color =
+    if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
+
 /** Frost: a dense, even veil of the theme over a heavy blur. */
-fun frostFill(dark: Boolean, carriesText: Boolean = false): Color {
-    val base = if (dark) Color(0xFF1C1C1E) else Color(0xFFF7F7F9)
-    val alpha = if (dark) 0.65f else 0.6f
-    return base.copy(alpha = if (carriesText) alpha + 0.15f else alpha)
+fun frostFill(dark: Boolean, carriesText: Boolean = false, surface: Color? = null): Color {
+    val base = surface ?: if (dark) Color(0xFF0D0D0F) else Color(0xFFF7F7F9)
+    return base.copy(alpha = if (dark) 0.65f else 0.6f)
 }
 
 /**
@@ -262,11 +276,12 @@ fun Modifier.meloLightGlass(shape: Shape, carriesText: Boolean = false): Modifie
     val options = LocalMeloSurface.current
     val dark = isDark(null)
     val edge = surfaceEdgeColor(dark)
+    val page = `in`.melo.sharedui.theme.pageChromeFill()
     if (options.style == MeloSurfaceStyle.SOLID || !isGlassSupported()) {
-        return clip(shape).background(MaterialTheme.colorScheme.surfaceContainer, shape).border(EDGE_WIDTH, edge, shape)
+        return clip(shape).background(page ?: MaterialTheme.colorScheme.surfaceContainer, shape).border(EDGE_WIDTH, edge, shape)
     }
     if (options.style == MeloSurfaceStyle.FROST) {
-        return clip(shape).background(frostFill(dark, carriesText), shape).border(EDGE_WIDTH, edge, shape)
+        return clip(shape).background(frostFill(dark, carriesText, page ?: MaterialTheme.colorScheme.surface), shape).border(EDGE_WIDTH, edge, shape)
     }
     val fill = meloGlassFill(dark, carriesText)
     val provider = remember(shape) { ShapeProvider { shape } }

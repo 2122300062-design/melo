@@ -53,8 +53,7 @@ internal object NetworkMonitor {
             }
         }
         val manager = context.applicationContext.getSystemService(ConnectivityManager::class.java)
-        connected = manager.getNetworkCapabilities(manager.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        connected = hasInternet(manager)
         mutableMetered.value = manager.isActiveNetworkMetered
         publish()
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -62,7 +61,9 @@ internal object NetworkMonitor {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 val switched = current != network
                 current = network
-                connected = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                // Phones with a second, internet-less network (carrier IMS) report it through here too:
+                // what counts is the network the device is actually using.
+                connected = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || hasInternet(manager)
                 mutableMetered.value = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED)
                 // Sockets of the previous network would otherwise stall the first requests of the new one.
@@ -71,11 +72,14 @@ internal object NetworkMonitor {
             override fun onLost(network: Network) {
                 if (current != network) return
                 current = null
-                connected = false
+                connected = hasInternet(manager)
                 publish(invalidate = true)
             }
         })
     }
+
+    private fun hasInternet(manager: ConnectivityManager): Boolean =
+        manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 
     /** Instrumented tests only. */
     fun setOfflineForTest(offline: Boolean) { testOffline = offline; publish() }

@@ -25,6 +25,7 @@ import com.composables.sfsymbols.monochrome.SFAirplayAudio
 import com.composables.sfsymbols.monochrome.SFAntennaRadiowavesLeftAndRight
 import com.composables.sfsymbols.monochrome.SFAntennaRadiowavesLeftAndRightSlash
 import com.composables.sfsymbols.monochrome.SFArchivebox
+import com.composables.sfsymbols.monochrome.SFInfinity
 import com.composables.sfsymbols.monochrome.SFArrowClockwise
 import com.composables.sfsymbols.monochrome.SFArrowCounterclockwise
 import com.composables.sfsymbols.monochrome.SFArrowDown
@@ -37,6 +38,7 @@ import com.composables.sfsymbols.monochrome.SFArrowUpArrowDown
 import com.composables.sfsymbols.monochrome.SFArrowUpDocument
 import com.composables.sfsymbols.monochrome.SFArrowUturnBackward
 import com.composables.sfsymbols.monochrome.SFBackwardEndFill
+import com.composables.sfsymbols.monochrome.SFBackwardFill
 import com.composables.sfsymbols.monochrome.SFBattery100percent
 import com.composables.sfsymbols.monochrome.SFBubbleLeftAndBubbleRight
 import com.composables.sfsymbols.monochrome.SFCableConnectorSlash
@@ -63,6 +65,7 @@ import com.composables.sfsymbols.monochrome.SFEye
 import com.composables.sfsymbols.monochrome.SFEyeSlash
 import com.composables.sfsymbols.monochrome.SFFolder
 import com.composables.sfsymbols.monochrome.SFForwardEndFill
+import com.composables.sfsymbols.monochrome.SFForwardFill
 import com.composables.sfsymbols.monochrome.SFGearshape
 import com.composables.sfsymbols.monochrome.SFGlobe
 import com.composables.sfsymbols.monochrome.SFHandPointLeft
@@ -241,6 +244,7 @@ object MeloIcons {
     val PushPinFill: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPinFill) }
     val Quality: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSparkles) }
     val QueueMusic: ImageVector by lazy { bold(SfSymbols.Monochrome.SFListBullet) }
+    val Infinity: ImageVector by lazy { bold(SfSymbols.Monochrome.SFInfinity) }
     val Radio: ImageVector by lazy { bold(SfSymbols.Monochrome.SFDotRadiowavesLeftAndRight) }
     val Refresh: ImageVector by lazy { bold(SfSymbols.Monochrome.SFArrowClockwise) }
     val RemoveDone: ImageVector by lazy { bold(SfSymbols.Monochrome.SFXmarkCircle) }
@@ -258,6 +262,8 @@ object MeloIcons {
     val Shuffle: ImageVector by lazy { bold(SfSymbols.Monochrome.SFShuffle) }
     val SignalCellularAlt: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCellularbars) }
     val SkipNext: ImageVector by lazy { bold(SfSymbols.Monochrome.SFForwardEndFill) }
+    val FastForward: ImageVector by lazy { bold(SfSymbols.Monochrome.SFForwardFill) }
+    val Rewind: ImageVector by lazy { bold(SfSymbols.Monochrome.SFBackwardFill) }
     val SkipPrevious: ImageVector by lazy { bold(SfSymbols.Monochrome.SFBackwardEndFill) }
     val Sort: ImageVector by lazy { bold(SfSymbols.Monochrome.SFArrowUpArrowDown) }
     val Speaker: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHifispeaker) }

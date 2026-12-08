@@ -15,6 +15,8 @@ import `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop
 import `in`.melo.ui.glass.backdrop.backdrops.layerBackdrop
 import `in`.melo.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import `in`.melo.ui.theme.controlFill
+import `in`.melo.data.model.toMusic
+import `in`.melo.data.youtube.youTubeVideoId
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.presentation.icons.meloPainter
 import `in`.melo.ui.theme.MeloAlpha
@@ -222,7 +224,6 @@ fun QueueBottomSheet(
     val colors = MaterialTheme.colorScheme
     var showTimerOptions by rememberSaveable { mutableStateOf(false) }
     var showClearQueueDialog by remember { mutableStateOf(false) }
-    var isFabExpanded by rememberSaveable { mutableStateOf(false) }
     // Hoist resource strings at composition time so they react to locale changes
     // and can be safely captured in onClick lambdas.
     val queueNamedSuffixTemplate = stringResource(R.string.queue_save_playlist_named)
@@ -232,12 +233,7 @@ fun QueueBottomSheet(
         if (!isVisible) {
             showTimerOptions = false
             showClearQueueDialog = false
-            isFabExpanded = false
         }
-    }
-
-    BackHandler(enabled = isVisible && isFabExpanded) {
-        isFabExpanded = false
     }
 
     // Use the real player index from MediaController if available to resolve duplicates.
@@ -254,6 +250,7 @@ fun QueueBottomSheet(
     val settingsState by viewModel.settings.collectAsStateWithLifecycle()
     val queuedState = remember(viewModel) { viewModel.queuedCount }.collectAsStateWithLifecycle()
     val canRefreshRecommendations by remember(viewModel) { viewModel.canRefreshRecommendations }.collectAsStateWithLifecycle()
+    val autoplayFromId by remember(viewModel) { viewModel.autoplayFromId }.collectAsStateWithLifecycle()
     val isRefreshingRecommendations by remember(viewModel) { viewModel.isRefreshingRecommendations }.collectAsStateWithLifecycle()
     val showQueueHistory = settingsState.showQueueHistory
 
@@ -277,6 +274,14 @@ fun QueueBottomSheet(
         if (currentSongIndex < 0) -1 else currentSongIndex - queueIndexOffset
     }
 
+    val autoplayHeading: @Composable () -> Unit = {
+        QueueAutoplaySection(
+            enabled = settingsState.autoplaySimilarSongs,
+            onToggle = { on -> viewModel.updateSettings { it.copy(autoplaySimilarSongs = on) } },
+            seedVideoId = queue.getOrNull(currentSongIndex)?.toMusic()?.youTubeVideoId,
+            onStyle = viewModel::chooseAutoplayStyle,
+        )
+    }
     val listState = rememberLazyListState()
     val queueCoroutineScope = rememberCoroutineScope()
     val displaySongCount = displaySongs.size
@@ -684,7 +689,7 @@ fun QueueBottomSheet(
     // The queue's own rows, recorded for the glass controls floating over them.
     val queueBackdrop = rememberLayerBackdrop()
     Surface(
-        modifier = modifier.meloPanel(shape, colors.surface)
+        modifier = modifier
             .graphicsLayer {
                 val p = predictiveBackProgress.value
                 val offsetVal = queueSheetOffset.value
@@ -731,18 +736,24 @@ fun QueueBottomSheet(
                 val headerTopPadding = WindowInsets.statusBars
                     .asPaddingValues()
                     .calculateTopPadding() + 10.dp
+                val nowPlaying = queue.getOrNull(currentSongIndex)
+                val nowPlayingFavorite by viewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
 
                 QueueHeaderSection(
-                    isPlaying = isPlaying,
+                    currentSong = nowPlaying,
+                    isFavorite = nowPlayingFavorite,
                     queueSourceName = currentQueueSourceName,
                     queueCount = displaySongCount,
                     canRefreshRecommendations = canRefreshRecommendations,
                     isRefreshingRecommendations = isRefreshingRecommendations,
+                    isTimerActive = activeTimerValueDisplay.value != null,
                     topPadding = headerTopPadding,
-                    onPrevious = { viewModel.previousSong() },
-                    onPlayPause = { viewModel.playPause() },
-                    onNext = { viewModel.nextSong() },
+                    onToggleFavorite = { nowPlaying?.let(viewModel::toggleFavoriteSpecificSong) },
+                    onSongOptions = { nowPlaying?.let(onSongInfoClick) },
                     onRefreshRecommendations = { viewModel.refreshRecommendations() },
+                    onTimerClick = { showTimerOptions = true },
+                    onClear = { showClearQueueDialog = true },
+                    onBackToPlayer = onDismiss,
                     onLocateCurrentSong = {
                         if (currentSongDisplayIndex in 0..<displaySongCount) {
                             queueCoroutineScope.launch {
@@ -791,11 +802,11 @@ fun QueueBottomSheet(
                                     }
                                 ),
                             userScrollEnabled = !(isReordering || reorderHandleInUse),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                             contentPadding = PaddingValues(
                                 start = 0.dp,
                                 end = if (LocalShowScrollbar.current && (listState.canScrollForward || listState.canScrollBackward)) 26.dp else 0.dp,
-                                bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 32.dp
+                                bottom = 16.dp
                             )
                         ) {
                             item("queue_top_spacer") {
@@ -843,18 +854,21 @@ fun QueueBottomSheet(
                                     )
 
                                     val firstQueued = queuedCount > 0 && queueIndex == currentSongIndex + 1
-                                    val firstFromList = queuedCount > 0 && queueIndex == currentSongIndex + queuedCount + 1
+                                    val firstFromList = queueIndex == currentSongIndex + queuedCount + 1 && song.id != autoplayFromId
                                     Column(Modifier.fillMaxWidth()) {
-                                    if (firstQueued || firstFromList) Column(Modifier.fillMaxWidth().padding(top = if (firstFromList) 6.dp else 0.dp)) {
-                                        if (firstFromList) androidx.compose.material3.HorizontalDivider(
-                                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant,
-                                        )
-                                        Text(
-                                            if (firstQueued) stringResource(R.string.queue_section_queued)
-                                            else stringResource(R.string.queue_section_next_from, currentQueueSourceName.ifBlank { stringResource(R.string.queue_source_fallback_label) }),
-                                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    if (song.id == autoplayFromId) autoplayHeading()
+                                    if (firstQueued) {
+                                        QueueSectionHeading(stringResource(R.string.queue_section_queued)) {
+                                            QueueSectionClear(onClick = {
+                                                // Only this section: the songs added to the queue by hand.
+                                                val from = (currentSongIndex + 1).coerceIn(0, queue.size)
+                                                val to = (from + queuedCount).coerceAtMost(queue.size)
+                                                queue.subList(from, to).map { it.id }.forEach(onRemoveSong)
+                                            })
+                                        }
+                                    } else if (firstFromList) {
+                                        QueueSectionHeading(
+                                            stringResource(R.string.queue_section_next_from, currentQueueSourceName.ifBlank { stringResource(R.string.queue_source_fallback_label) })
                                         )
                                     }
                                     QueuePlaylistSongItem(
@@ -907,7 +921,8 @@ fun QueueBottomSheet(
                                                 Icon(
                                                     imageVector = MeloIcons.DragIndicator,
                                                     contentDescription = stringResource(R.string.queue_cd_reorder_song),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    tint = Color.White.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }
@@ -915,154 +930,28 @@ fun QueueBottomSheet(
                                     }
                                 }
                             }
+                            item("queue_autoplay_section") {
+                                androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.loadMoreAutoplay() }
+                                // Autoplay's songs carry the heading above them; with none yet it stands here.
+                                if (displaySongs.none { it.id == autoplayFromId }) autoplayHeading()
+                            }
                         }
 
-                        ExpressiveScrollBar(
-                            listState = listState,
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(
-                                    top = 24.dp,
-                                    end = MeloLayout.Space4,
-                                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 14.dp
-                                )
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                val fabSpacing = 16.dp
-                val menuSpacing = 20.dp
-                val fabRotation by animateFloatAsState(
-                    targetValue = if (isFabExpanded) 45f else 0f,
-                    label = "fabRotation"
-                )
-
-                val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = (if (isLandscapeQueue()) 8.dp else fabSpacing) + navigationBarHeight)
-                        .height(if (isLandscapeQueue()) 58.dp else 70.dp)
-                        .then(directSheetDragModifier),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val isTimerActiveDerived = remember {
-                        derivedStateOf { activeTimerValueDisplay.value != null }
-                    }
-                    QueueControlsToolbar(
-                        isShuffleOn = isShuffleOn,
-                        repeatMode = repeatMode,
-                        isTimerActive = isTimerActiveDerived,
-                        onToggleShuffle = onToggleShuffle,
-                        onToggleRepeat = onToggleRepeat,
-                        onTimerClick = { showTimerOptions = true },
-                        backdrop = queueBackdrop,
-                    )
-
-                    Spacer(modifier = Modifier.width(MeloLayout.Space2))
-
-                    val moreLabel = stringResource(R.string.queue_cd_more_action)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f)
-                            .clip(CircleShape)
-                            .meloGlass(CircleShape, backdrop = queueBackdrop)
-                            .clickable { isFabExpanded = !isFabExpanded }
-                            .semantics { contentDescription = moreLabel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MeloIcons.MoreHoriz,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.graphicsLayer { rotationZ = fabRotation / 2f },
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = isFabExpanded,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .zIndex(20f)
-                            .background(menuScrimColor())
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                isFabExpanded = false
-                            }
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = isFabExpanded,
-                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
-                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        MaterialTheme.colorScheme.surfaceContainerLowest
-                                    )
-                                )
+                        MaterialTheme(
+                            colorScheme = MaterialTheme.colorScheme.copy(
+                                primary = Color.White.copy(alpha = 0.7f),
+                                secondaryContainer = Color.White.copy(alpha = 0.08f)
                             )
-                            .clickable {
-                                isFabExpanded = !isFabExpanded
-                            }
-                            .zIndex(30f),
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .wrapContentWidth(Alignment.CenterHorizontally)
-                                .padding(bottom = fabSpacing + menuSpacing),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)
                         ) {
-                            if (currentSongDisplayIndex >= 0 && currentSongDisplayIndex < displaySongCount) {
-                                QueueToolbarMenuButton(
-                                    text = stringResource(R.string.queue_action_locate_current_song),
-                                    icon = MeloIcons.MyLocation,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    backdrop = queueBackdrop,
-                                    onClick = {
-                                        isFabExpanded = false
-                                        queueCoroutineScope.launch {
-                                            val firstVisible = listState.firstVisibleItemIndex
-                                            if (Math.abs(currentSongDisplayIndex - firstVisible) > 20) {
-                                                listState.scrollToItem(currentSongDisplayIndex)
-                                            } else {
-                                                listState.animateScrollToItem(currentSongDisplayIndex)
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                            QueueToolbarMenuButton(
-                                text = stringResource(R.string.queue_action_clear_queue),
-                                icon = MeloIcons.ClearAll,
-                                contentColor = MaterialTheme.colorScheme.error,
-                                backdrop = queueBackdrop,
-                                onClick = {
-                                    isFabExpanded = false
-                                    showClearQueueDialog = true
-                                }
+                            ExpressiveScrollBar(
+                                listState = listState,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(
+                                        top = 24.dp,
+                                        end = MeloLayout.Space4,
+                                        bottom = 14.dp
+                                    )
                             )
                         }
                     }
@@ -1079,7 +968,7 @@ fun QueueBottomSheet(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+                        bottom = 16.dp
                     )
                     .zIndex(50f),
                 enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
@@ -1214,176 +1103,195 @@ private fun QueueToolbarMenuButton(
     }
 }
 
+/** A section title in the list, white on the player's backdrop, with an optional action at the end. */
 @Composable
-private fun QueueHeaderSection(
-    isPlaying: Boolean,
-    queueSourceName: String,
-    queueCount: Int,
-    canRefreshRecommendations: Boolean,
-    isRefreshingRecommendations: Boolean,
-    topPadding: Dp,
-    onPrevious: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onRefreshRecommendations: () -> Unit,
-    colorScheme: ColorScheme? = null,
-    onLocateCurrentSong: () -> Unit = {},
-    modifier: Modifier = Modifier
+private fun QueueSectionHeading(
+    title: String,
+    trailing: @Composable () -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
-    val compact = isLandscapeQueue()
-
-    Column(
-        modifier = modifier
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(top = topPadding, bottom = if (compact) 4.dp else 12.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = MeloLayout.Space1, bottom = if (compact) MeloLayout.Space2 else MeloLayout.Space4)
-                .width(42.dp)
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(colors.onSurface.copy(alpha = MeloAlpha.Divider))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(MeloLayout.Space4)
-        ) {
-            QueueHeader(
-                queueSourceName = queueSourceName,
-                queueCount = queueCount,
-                canRefreshRecommendations = canRefreshRecommendations,
-                isRefreshingRecommendations = isRefreshingRecommendations,
-                onRefreshRecommendations = onRefreshRecommendations,
-                modifier = Modifier.fillMaxWidth(),
-                onLocateCurrentSong = onLocateCurrentSong,
-                compact = compact,
-            )
-        }
+        trailing()
     }
 }
 
 @Composable
-private fun QueueHeader(
+private fun QueueSectionClear(onClick: () -> Unit) {
+    Text(
+        text = stringResource(R.string.common_clear),
+        style = MaterialTheme.typography.labelLarge,
+        color = Color.White.copy(alpha = 0.75f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+private fun QueueHeaderSection(
+    currentSong: Song?,
+    isFavorite: Boolean,
     queueSourceName: String,
     queueCount: Int,
     canRefreshRecommendations: Boolean,
     isRefreshingRecommendations: Boolean,
+    isTimerActive: Boolean,
+    topPadding: Dp,
+    onToggleFavorite: () -> Unit,
+    onSongOptions: () -> Unit,
     onRefreshRecommendations: () -> Unit,
-    modifier: Modifier = Modifier,
+    onTimerClick: () -> Unit,
+    onClear: () -> Unit,
     onLocateCurrentSong: () -> Unit = {},
-    compact: Boolean = false,
+    onBackToPlayer: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     val view = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
 
-    val title: @Composable () -> Unit = {
-        Text(
-            modifier = Modifier.clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) {
-                performAppCompatHapticFeedback(
-                    view,
-                    appHapticsConfig,
-                    HapticFeedbackConstantsCompat.GESTURE_START
-                )
-                onLocateCurrentSong()
-            },
-            text = stringResource(R.string.queue_next_up_label),
-            style = (if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge).copy(
-                fontFamily = GoogleSansRounded,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-    val count: @Composable () -> Unit = {
-        Text(
-            text = when {
-                queueCount <= 0 -> stringResource(R.string.queue_tracks_empty)
-                else -> pluralStringResource(
-                    R.plurals.queue_tracks_lined_up,
-                    queueCount,
-                    queueCount
-                )
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-    val refresh: @Composable (Modifier) -> Unit = { buttonModifier ->
-        val refreshLabel = stringResource(R.string.queue_cd_refresh_recommendations)
-        MeloTonalIconButton(
-            onClick = onRefreshRecommendations,
-            enabled = !isRefreshingRecommendations,
-            colors = meloTonalIconColors(),
-            modifier = buttonModifier
-                .semantics { contentDescription = refreshLabel }
-        ) {
-            if (isRefreshingRecommendations) {
-                MeloSpinner(modifier = Modifier.size(20.dp))
-            } else {
-                Icon(
-                    imageVector = MeloIcons.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-    }
-
-    if (compact) {
-        // One line, for the little height of landscape: the title and count, then the source and refresh.
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topPadding, bottom = 4.dp)
+    ) {
+        if (currentSong != null) {
             Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = onBackToPlayer,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                title()
-                count()
+                SmartImage(
+                    model = currentSong.albumArtUriString,
+                    contentDescription = currentSong.title,
+                    shape = RoundedCornerShape(6.dp),
+                    targetSize = Size(168, 168),
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        currentSong.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        currentSong.displayArtist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.55f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (isFavorite) MeloIcons.Star else MeloIcons.StarBorder,
+                        contentDescription = null,
+                        tint = if (isFavorite) colors.primary else Color.White.copy(alpha = 0.75f)
+                    )
+                }
+                IconButton(onClick = onSongOptions) {
+                    Icon(
+                        imageVector = MeloIcons.MoreVert,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.75f)
+                    )
+                }
             }
-            QueueSourceBadge(queueSourceName = queueSourceName)
-            if (canRefreshRecommendations) refresh(Modifier.size(40.dp))
         }
-        return
-    }
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            title()
-            count()
-            if (canRefreshRecommendations) {
-                QueueSourceBadge(
-                    queueSourceName = queueSourceName,
-                    modifier = Modifier.padding(top = MeloLayout.Space2)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    modifier = Modifier.clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) {
+                        performAppCompatHapticFeedback(
+                            view,
+                            appHapticsConfig,
+                            HapticFeedbackConstantsCompat.GESTURE_START
+                        )
+                        onLocateCurrentSong()
+                    },
+                    text = stringResource(R.string.queue_title),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = GoogleSansRounded,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Color.White
+                )
+                Text(
+                    text = buildString {
+                        append(
+                            if (queueCount <= 0) {
+                                stringResource(R.string.queue_tracks_empty)
+                            } else {
+                                pluralStringResource(R.plurals.queue_tracks_lined_up, queueCount, queueCount)
+                            }
+                        )
+                        if (queueSourceName.isNotBlank()) append(" · ").append(queueSourceName)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-        if (canRefreshRecommendations) {
-            refresh(Modifier.padding(top = 2.dp).size(48.dp))
-        } else {
-            QueueSourceBadge(
-                queueSourceName = queueSourceName,
-                modifier = Modifier.padding(top = MeloLayout.Space2)
-            )
+            if (canRefreshRecommendations) {
+                val refreshLabel = stringResource(R.string.queue_cd_refresh_recommendations)
+                IconButton(
+                    onClick = onRefreshRecommendations,
+                    enabled = !isRefreshingRecommendations,
+                    modifier = Modifier.semantics { contentDescription = refreshLabel }
+                ) {
+                    if (isRefreshingRecommendations) {
+                        MeloSpinner(modifier = Modifier.size(20.dp))
+                    } else {
+                        Icon(MeloIcons.Refresh, contentDescription = null, tint = Color.White.copy(alpha = 0.75f))
+                    }
+                }
+            }
+            IconButton(onClick = onTimerClick) {
+                Icon(
+                    MeloIcons.Timer,
+                    contentDescription = null,
+                    tint = if (isTimerActive) colors.primary else Color.White.copy(alpha = 0.75f)
+                )
+            }
+            val clearLabel = stringResource(R.string.queue_action_clear_queue)
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.semantics { contentDescription = clearLabel }
+            ) {
+                Icon(MeloIcons.ClearAll, contentDescription = null, tint = Color.White.copy(alpha = 0.75f))
+            }
         }
     }
 }
@@ -1878,7 +1786,7 @@ fun QueuePlaylistSongItem(
     val colors = MaterialTheme.colorScheme
 
     val cornerRadius by animateDpAsState(
-        targetValue = 14.dp,
+        targetValue = 8.dp,
         label = "cornerRadiusAnimation"
     )
 
@@ -1898,14 +1806,14 @@ fun QueuePlaylistSongItem(
 
     val backgroundColor by animateColorAsState(
         targetValue = when {
-            isDragging -> colors.surfaceContainerHighest
-            isCurrentSong -> colors.onSurface.copy(alpha = 0.08f)
+            isDragging -> Color.White.copy(alpha = 0.10f)
+            isCurrentSong -> Color.White.copy(alpha = 0.06f)
             else -> Color.Transparent
         },
         label = "queueRowBackground"
     )
     val mvContainerColor = Color.Transparent
-    val mvContentColor = colors.onSurfaceVariant
+    val mvContentColor = Color.White.copy(alpha = 0.55f)
     val hapticView = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
     val dismissScope = rememberCoroutineScope()
@@ -2009,13 +1917,14 @@ fun QueuePlaylistSongItem(
             shadowElevation = elevation
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                modifier = Modifier.padding(
+                    start = 0.dp,
+                    end = 0.dp,
+                    top = 6.dp,
+                    bottom = 6.dp,
+                ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedVisibility(visible = isDragHandleVisible) {
-                    dragHandle()
-                }
-
                 val dismissGestureModifier = if (dismissEnabled && dismissHandler != null) {
                     Modifier.pointerInput(swipeStateIdentity, dismissHandler) {
                         detectHorizontalDragGestures(
@@ -2036,56 +1945,52 @@ fun QueuePlaylistSongItem(
                         .then(dismissGestureModifier),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val albumArtPadding by animateDpAsState(
-                        targetValue = if (isDragHandleVisible) 6.dp else 12.dp,
-                        label = "albumArtPadding"
-                    )
-                    Spacer(Modifier.width(albumArtPadding))
+                    Spacer(Modifier.width(4.dp))
 
-                    SmartImage(
-                        model = song.albumArtUriString,
-                        shape = albumShape,
-                        contentDescription = stringResource(R.string.common_album_art_for_title, song.title),
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(albumShape),
-                        contentScale = ContentScale.Crop,
-                        targetSize = SmartImageCompactListTargetSize
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        SmartImage(
+                            model = song.albumArtUriString,
+                            shape = albumShape,
+                            contentDescription = stringResource(R.string.common_album_art_for_title, song.title),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(albumShape),
+                            contentScale = ContentScale.Crop,
+                            targetSize = SmartImageCompactListTargetSize
+                        )
+                        if (isCurrentSong && isPlaying != null) {
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(albumShape)
+                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PlayingEqIcon(
+                                    modifier = Modifier.size(width = 18.dp, height = 16.dp),
+                                    color = Color.White,
+                                    isPlaying = isPlaying
+                                )
+                            }
+                        }
+                    }
 
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
 
                     Column(Modifier.weight(1f)) {
                         Text(
                             song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (isCurrentSong) colors.primary else colors.onSurface,
-                            fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
-                            style = MaterialTheme.typography.bodyLarge
+                            color = if (isCurrentSong) Color.White else Color.White.copy(alpha = 0.92f),
+                            style = MaterialTheme.typography.titleMedium
                         )
                         Text(
                             song.displayArtist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (isCurrentSong) colors.primary.copy(alpha = MeloAlpha.Secondary) else colors.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.55f)
                         )
                     }
 
-                    if (isCurrentSong) {
-                        if (isPlaying != null) {
-                            PlayingEqIcon(
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .size(width = 18.dp, height = 16.dp),
-                                color = colors.secondary,
-                                isPlaying = isPlaying
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            if (!isRemoveButtonVisible) {
-                                Spacer(Modifier.width(8.dp))
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.width(8.dp))
-                    }
+                    Spacer(Modifier.width(8.dp))
 
                     if (isFromPlaylist) {
                         MeloFilledIconButton(
@@ -2125,6 +2030,9 @@ fun QueuePlaylistSongItem(
                             )
                         }
                     }
+                }
+                AnimatedVisibility(visible = isDragHandleVisible) {
+                    dragHandle()
                 }
             }
         }

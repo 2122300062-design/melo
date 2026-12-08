@@ -25,7 +25,6 @@
     <string name="scrobbling_username">Nome de usuário</string>
     <string name="scrobbling_password">Senha</string>
     <string name="scrobbling_token">Token de usuário</string>
-    <string name="scrobbling_token_message">Cole seu token de usuário do ListenBrainz, que fica nas configurações do ListenBrainz. Ele fica criptografado neste aparelho.</string>
     <string name="scrobbling_get_token">Obter meu token</string>
     <string name="scrobbling_create_account">Criar uma conta</string>
     <string name="scrobbling_api_key">Chave de API</string>
@@ -39,4 +38,16 @@
     <string name="scrobbling_signing_in">Entrando…</string>
     <string name="scrobbling_sign_in_failed">Não foi possível entrar. Verifique seus dados e a conexão.</string>
     <string name="scrobbling_wrong_login">Nome de usuário ou senha incorretos.</string>
+    <string name="scrobbling_web_connect">Abrir %1$s</string>
+    <string name="scrobbling_web_message">O Melo abre o %1$s no navegador. Toque em Permitir lá e volte ao Melo. Não precisa de senha.</string>
+    <string name="scrobbling_web_waiting">Aguardando aprovação… Toque em Permitir no %1$s no navegador e volte ao Melo.</string>
+    <string name="scrobbling_web_open_again">Abrir %1$s de novo</string>
+    <string name="scrobbling_web_finish">Concluir login</string>
+    <string name="scrobbling_web_checking">Verificando…</string>
+    <string name="scrobbling_web_not_approved">O Melo ainda não foi autorizado. Toque em Permitir no %1$s e depois em Concluir login.</string>
+    <string name="scrobbling_web_expired">Essa solicitação de login expirou ou foi recusada. Comece de novo.</string>
+    <string name="scrobbling_no_browser">Nenhum navegador encontrado para abrir a página.</string>
+    <string name="scrobbling_other_ways">Outras formas de entrar</string>
+    <string name="scrobbling_other_ways_hide">Ocultar outras formas de entrar</string>
+    <string name="scrobbling_token_message_auto">Toque no botão abaixo e copie seu token de usuário nas configurações do ListenBrainz. Ao voltar, o Melo pega o token da área de transferência, ou cole-o abaixo. Ele fica criptografado neste aparelho.</string>
 </resources>

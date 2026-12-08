@@ -42,7 +42,7 @@ internal object AddonMatcher {
     internal fun searchableTitle(title: String, artist: String = ""): String =
         parseTitle(title, artist).let { (it.words + it.versions).joinToString(" ") }
     internal fun primaryArtist(artist: String): String {
-        val primary = normalize(artist).split(ARTIST_SEPARATORS).firstOrNull()?.trim().orEmpty()
+        val primary = normalize(`in`.melo.data.ArtistCredits.primary(artist)).trim()
         return primary.takeUnless { it in YOUTUBE_TYPE_LABELS }.orEmpty()
     }
     fun sharesArtist(wanted: String, got: String): Boolean {
@@ -303,8 +303,7 @@ internal object AddonMatcher {
         if (!shared) return null
         return if (want == have) ARTIST_EXACT else ARTIST_SHARED
     }
-    internal fun artistNames(value: String): Set<List<String>> = foldLatin(normalize(value))
-        .split(ARTIST_SEPARATORS)
+    internal fun artistNames(value: String): Set<List<String>> = `in`.melo.data.ArtistCredits.candidates(value).map { foldLatin(normalize(it)) }
         .map { name ->
             name.split(WORD_SPLIT)
                 .map { it.replace(NON_ALNUM, "") }
@@ -409,8 +408,6 @@ internal object AddonMatcher {
     )
     private val CJK_OPEN = Regex("[「『【〈《〔［｛]")
     private val CJK_CLOSE = Regex("[」』】〉》〕］｝]")
-    private val ARTIST_SEPARATORS =
-        Regex("""\s*(?:[,&/;·|、，×]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*""")
     private val VERSION_WORDS = setOf(
         "remix", "remixes", "rmx", "refix", "flip", "bootleg", "mashup", "medley",
         "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke",

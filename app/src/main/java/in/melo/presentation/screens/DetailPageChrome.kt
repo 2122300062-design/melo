@@ -16,6 +16,11 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.ui.glass.surfaceEdgeColor
+import `in`.melo.ui.glass.solidControlGround
+import `in`.melo.ui.glass.frostControlVeil
+import `in`.melo.ui.glass.controlSurfaceStyle
+import `in`.melo.ui.glass.MeloSurfaceStyle
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.spring
@@ -47,6 +52,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -368,6 +374,16 @@ private const val CHROME_TONE_MS = 320
 internal fun Modifier.headerGlass(shape: androidx.compose.ui.graphics.Shape = CircleShape): Modifier {
     // 1 when the ink is white (dark chrome), 0 when it is near-black.
     val t = MaterialTheme.colorScheme.onSurface.luminance().coerceIn(0f, 1f)
+    val edge = surfaceEdgeColor(dark = t > 0.5f)
+    when (controlSurfaceStyle()) {
+        MeloSurfaceStyle.SOLID -> return this.clip(shape)
+            .background(lerp(solidControlGround(false), solidControlGround(true), t))
+            .border(0.5.dp, edge, shape)
+        MeloSurfaceStyle.FROST -> return this.clip(shape)
+            .background(lerp(frostControlVeil(false), frostControlVeil(true), t))
+            .border(0.5.dp, edge, shape)
+        MeloSurfaceStyle.GLASS -> Unit
+    }
     val fill = lerp(Color.White.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.30f), t)
     val rim = Brush.verticalGradient(
         listOf(
@@ -487,6 +503,8 @@ internal fun DetailPlayRow(
     modifier: Modifier = Modifier,
     search: PlayRowSearch? = null,
     enabled: Boolean = true,
+    /** A round glass button right of Play (an artist's star); it is drawn to the row's height. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val dim = if (enabled) 1f else 0.45f
     val shuffleLabel = stringResource(R.string.common_shuffle)
@@ -512,7 +530,7 @@ internal fun DetailPlayRow(
             Box(Modifier.graphicsLayer { alpha = dim * (1f - progress); scaleX = 1f - 0.4f * progress; scaleY = scaleX }) {
                 GlassPill(
                     icon = MeloIcons.Shuffle,
-                    label = if (search == null) shuffleLabel else null,
+                    label = null,
                     contentDescription = shuffleLabel,
                     onClick = onShuffle,
                     enabled = enabled && !open,
@@ -534,6 +552,10 @@ internal fun DetailPlayRow(
                     onDone = { focusManager.clearFocus() },
                 )
             }
+            if (trailing != null) Box(
+                Modifier.graphicsLayer { alpha = dim * (1f - progress); scaleX = 1f - 0.4f * progress; scaleY = scaleX },
+                contentAlignment = Alignment.Center,
+            ) { trailing() }
         },
         modifier = modifier
             .fillMaxWidth()
@@ -543,22 +565,27 @@ internal fun DetailPlayRow(
         val width = constraints.maxWidth
         val height = PLAY_ROW_HEIGHT.roundToPx()
         val gap = PLAY_ROW_GAP.roundToPx()
-        val hasSearch = measurables.size == 3
+        val hasSearch = search != null
+        val hasTrailing = trailing != null
+        val trailingRoom = if (hasTrailing) height + gap else 0
         val circle = if (hasSearch) height else 0
-        val playWidth = ((width - gap) / 2).coerceAtLeast(0)
-        val shuffleWidth = (width - playWidth - gap - if (hasSearch) circle + gap else 0).coerceAtLeast(0)
+        // Shuffle is a circle; Play takes the rest of the row.
+        val shuffleWidth = height
+        val playWidth = (width - shuffleWidth - gap - trailingRoom - if (hasSearch) height + gap else 0).coerceAtLeast(0)
         val shuffle = measurables[0].measure(Constraints.fixed(shuffleWidth, height))
         val play = measurables[1].measure(Constraints.fixed(playWidth, height))
         val circleX = shuffleWidth + gap
         val searchWidth = (circle + (width - circle) * progress).roundToInt()
         val searchX = (circleX * (1f - progress)).roundToInt()
         val field = if (hasSearch) measurables[2].measure(Constraints.fixed(searchWidth, height)) else null
+        val end = measurables.getOrNull(if (hasSearch) 3 else 2)?.takeIf { hasTrailing }?.measure(Constraints.fixed(height, height))
         layout(width, height) {
             // Once the field covers the row, the buttons under it leave the layout, and the
             // accessibility tree with them.
             if (progress < 0.999f) {
                 shuffle.place(0, 0)
-                play.place(width - playWidth, 0)
+                play.place(width - trailingRoom - playWidth, 0)
+                end?.place(width - height, 0)
             }
             field?.place(searchX, 0)
         }
@@ -695,3 +722,22 @@ private const val FOLDED_SCALE = 0.33f
 
 private val PLAY_ROW_HEIGHT = 50.dp
 private val PLAY_ROW_GAP = 12.dp
+
+/**
+ * Hands the page's colour to the bars while this page is up (see `PageChromeAccent`), and takes it
+ * back when the page leaves. [enabled] false (the page is not tinted) leaves the bars as they are.
+ */
+@Composable
+internal fun ProvidePageChrome(palette: PagePalette, enabled: Boolean) {
+    val owner = remember { Any() }
+    val fill = `in`.melo.sharedui.theme.whiteReads(
+        palette.accent.copy(alpha = 0.70f).compositeOver(palette.wash.copy(alpha = 1f)),
+    )
+    androidx.compose.runtime.SideEffect {
+        if (enabled) `in`.melo.sharedui.theme.PageChromeAccent.set(owner, fill)
+        else `in`.melo.sharedui.theme.PageChromeAccent.clear(owner)
+    }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        onDispose { `in`.melo.sharedui.theme.PageChromeAccent.clear(owner) }
+    }
+}

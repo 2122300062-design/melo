@@ -167,7 +167,14 @@ fun pageBackground(): Color =
 @Composable
 fun pageCardColor(fallback: Color): Color =
     if (!LocalAmbientBackground.current) fallback
-    else (if (`in`.melo.ui.theme.LocalMeloDarkTheme.current) Color.Black else Color.White).copy(alpha = CARD_VEIL_ALPHA)
+    else when (`in`.melo.ui.glass.LocalMeloSurface.current.style) {
+        // Solid: the card is its own opaque fill, the wash stops at its edge.
+        `in`.melo.ui.glass.MeloSurfaceStyle.SOLID -> fallback
+        // Frost: a denser, frosted fill over the wash.
+        `in`.melo.ui.glass.MeloSurfaceStyle.FROST ->
+            `in`.melo.ui.glass.frostFill(`in`.melo.ui.theme.LocalMeloDarkTheme.current)
+        else -> (if (`in`.melo.ui.theme.LocalMeloDarkTheme.current) Color.Black else Color.White).copy(alpha = CARD_VEIL_ALPHA)
+    }
 
 private const val CARD_VEIL_ALPHA = 0.35f
 

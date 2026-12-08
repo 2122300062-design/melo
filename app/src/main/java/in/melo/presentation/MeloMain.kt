@@ -471,6 +471,7 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                                 shadowElevation = navBarElevationPx
                             },
                     ) {
+                        `in`.melo.sharedui.theme.PageChromeTheme {
                         PlayerInternalNavigationBar(
                             navController = navController,
                             navItems = commonNavItems,
@@ -485,6 +486,7 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                             onUnfold = { navFoldRequested = false },
                             modifier = Modifier.fillMaxSize()
                         )
+                        }
                     }
                 }
             }
@@ -556,7 +558,6 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                     )
                 }
             }
-
             val isExpandedOrExpanding by remember {
                 derivedStateOf { playerViewModel.playerContentExpansionFraction.value > 0.01f }
             }

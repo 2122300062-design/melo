@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="album_cover_for">Capa de %1$s</string>
-    <string name="album_detail_meta_line">%1$s · %2$s</string>
     <string name="artist_picker_count_multiple">%1$d artistas</string>
     <string name="artist_picker_count_single">1 artista</string>
     <string name="artist_picker_primary_label">Artista principal</string>
@@ -22,7 +20,6 @@
     <string name="cast_connecting_ellipsis">Conectando…</string>
     <string name="cast_connectivity">Conectividade</string>
     <string name="cast_disconnect">Desconectar</string>
-    <string name="cast_local_playback">Reprodução local</string>
     <string name="cast_nearby_devices">Dispositivos próximos</string>
     <string name="cast_paused">Pausado</string>
     <string name="cast_perm_body">Permita que o Melo veja seus dispositivos próximos e a rede Wi‑Fi atual para mantermos o Cast, o áudio Bluetooth e seus alto-falantes sincronizados.</string>
@@ -94,9 +91,7 @@
     <string name="common_settings">Configurações</string>
     <string name="common_shuffle">Aleatório</string>
     <string name="common_shuffle_play">Ordem aleatória</string>
-    <string name="common_shuffle_play_album">Reproduzir álbum em ordem aleatória</string>
     <string name="common_undo">Desfazer</string>
-    <string name="common_unknown_album">Álbum desconhecido</string>
     <string name="common_unknown_artist">Artista desconhecido</string>
     <string name="common_unknown_track">Faixa desconhecida</string>
     <string name="equalizer_action_rename">Renomear</string>
@@ -147,7 +142,6 @@
     <string name="library_cd_create_new_playlist">Criar nova playlist</string>
     <string name="library_cd_import_m3u_playlist">Importar uma playlist</string>
     <string name="library_cd_locate_current_song">Localizar música atual</string>
-    <string name="library_cd_open_settings">Configurações</string>
     <string name="library_search_open">Pesquisar nesta seção</string>
     <string name="library_search_close">Fechar pesquisa</string>
     <string name="library_search_hint">Pesquisar em %1$s</string>
@@ -252,9 +246,7 @@
     <string name="playlist_dismissed_message">Playlist dispensada</string>
     <string name="playlist_empty_title">Esta playlist está vazia.</string>
     <string name="queue_action_clear_queue">Limpar fila</string>
-    <string name="queue_action_locate_current_song">Localizar música atual</string>
     <string name="queue_cd_dismiss_song">Dispensar música</string>
-    <string name="queue_cd_more_action">Mais ações</string>
     <string name="queue_cd_remove_from_playlist">Remover da playlist</string>
     <string name="queue_cd_reorder_song">Reordenar música</string>
     <string name="queue_cd_sleep_timer_action">Temporizador</string>
@@ -265,7 +257,6 @@
     <string name="queue_dialog_clear_queue_title">Limpar fila</string>
     <string name="queue_empty_label">A fila está vazia.</string>
     <string name="queue_more_options_for_song">Mais opções para %1$s</string>
-    <string name="queue_next_up_label">A seguir</string>
     <string name="queue_save_as_playlist_deselect_all">Desmarcar tudo</string>
     <string name="queue_save_as_playlist_format">Salvar como: %1$s</string>
     <plurals name="queue_save_as_playlist_n_songs_selected">
@@ -292,15 +283,11 @@
     </plurals>
     <string name="search_action_clear_all">Limpar tudo</string>
     <string name="search_artist_kind">Artista</string>
-    <string name="search_cd_clear_search_query">Limpar pesquisa</string>
     <string name="search_cd_artist_image_for_name">Imagem do artista %1$s</string>
     <string name="search_cd_delete_search_history_item">Excluir item do histórico de pesquisa</string>
-    <string name="search_cd_no_results">Nenhum resultado</string>
     <string name="search_cd_play_artist">Reproduzir artista</string>
     <string name="search_cd_play_playlist">Reproduzir playlist</string>
     <string name="search_cd_playlist_art_for_name">Capa da playlist %1$s</string>
-    <string name="search_cd_search_history_icon">Histórico</string>
-    <string name="search_cd_search_icon">Pesquisar</string>
     <string name="search_no_results_for_query">Nenhum resultado para \"%1$s\"</string>
     <string name="search_nothing_found">Nada encontrado</string>
     <string name="search_playlist_kind">Playlist</string>
@@ -319,7 +306,6 @@
     <string name="settings_carousel_style_subtitle">Escolha quantas capas vizinhas aparecem nas bordas do player.</string>
     <string name="settings_category_appearance_subtitle">Ícone do app, tema, player, letras, listas e barra de navegação</string>
     <string name="settings_category_appearance_title">Aparência</string>
-    <string name="settings_category_backup_subtitle">Faça backup e restaure seus dados</string>
     <string name="settings_category_backup_title">Backup e restauração</string>
     <string name="settings_category_behavior_subtitle">Aba inicial, gestos e vibração</string>
     <string name="settings_category_behavior_title">Geral</string>
@@ -374,24 +360,14 @@
     <string name="settings_show_player_file_info_title">Mostrar detalhes do arquivo no player</string>
     <string name="settings_show_queue_history_subtitle">Mostra músicas tocadas anteriormente na fila.</string>
     <string name="settings_show_queue_history_title">Mostrar histórico da fila</string>
+    <string name="settings_autoplay_similar_subtitle">Continue com músicas relacionadas quando a fila terminar.</string>
+    <string name="settings_autoplay_similar_title">Reproduzir músicas semelhantes automaticamente</string>
     <string name="settings_show_scrollbar_subtitle">Navegue rapidamente por listas longas.</string>
     <string name="settings_show_scrollbar_title">Mostrar barra de rolagem</string>
     <string name="settings_tap_bg_closes_subtitle">Toque fora do player para fechá-lo.</string>
     <string name="settings_tap_bg_closes_title">Tocar no fundo fecha o player</string>
     <string name="settings_theme_dark">Tema escuro</string>
     <string name="settings_theme_light">Tema claro</string>
-    <string name="sleep_timer_cancel_timer">Cancelar temporizador</string>
-    <string name="sleep_timer_cd_switch_on">Ativar</string>
-    <string name="sleep_timer_custom_time">Tempo personalizado</string>
-    <string name="sleep_timer_end_of_current_track">Fim da faixa atual</string>
-    <string name="sleep_timer_n_minutes_format">%1$d minutos</string>
-    <string name="sleep_timer_play_count_label">Reproduções: %1$s</string>
-    <plurals name="sleep_timer_play_count_n_times">
-        <item quantity="one">%d vez</item>
-        <item quantity="many">%d vezes</item>
-        <item quantity="other">%d vezes</item>
-    </plurals>
-    <string name="sleep_timer_play_count_one_time">1 vez</string>
     <string name="sleep_timer_title">Temporizador</string>
     <string name="sleep_timer_after_song">Após esta música</string>
     <string name="sleep_timer_after_songs">Após %1$d músicas</string>
@@ -408,20 +384,16 @@
     <string name="sleep_timer_start">Iniciar temporizador</string>
     <string name="sleep_timer_less">Menos</string>
     <string name="sleep_timer_more">Mais</string>
-    <string name="sleep_timer_ui_set_custom_duration">Definir duração personalizada</string>
-    <string name="sleep_timer_zero_minutes_format">Temporizador</string>
     <string name="song_info_action_add_to_queue">Adicionar à fila</string>
     <string name="song_info_action_play">Reproduzir</string>
     <string name="song_info_action_queue_next">A seguir</string>
     <string name="song_info_album_label">Álbum</string>
-    <string name="song_info_artist_label">Artista</string>
     <string name="song_info_cd_add_to_favorites">Adicionar aos favoritos</string>
     <string name="song_info_cd_add_to_queue">Adicionar à fila</string>
     <string name="song_info_cd_play">Reproduzir música</string>
     <string name="song_info_cd_queue_next">Tocar em seguida na fila</string>
     <string name="song_info_cd_remove_from_favorites">Remover dos favoritos</string>
     <string name="song_info_cd_share_song_file">Compartilhar arquivo da música</string>
-    <string name="song_info_duration_label">Duração</string>
     <string name="sort_display_album">Álbum</string>
     <string name="sort_display_album_za">Álbum (Z-A)</string>
     <string name="sort_display_artist">Artista</string>
@@ -477,7 +449,6 @@
     <string name="settings_logout_confirm">Sair do Spotify?</string>
     <string name="google_disconnect_confirm">Desconectar a conta do Google?</string>
     <string name="google_disconnect_action">Desconectar</string>
-    <string name="settings_youtube_account_refresh">YouTube Music · Toque para atualizar a biblioteca</string>
     <string name="settings_logout_spotify">Sair do Spotify</string>
     <string name="settings_app_style_title">Estilo do app</string>
     <string name="settings_app_style_subtitle">O material de barras, menus e cartões.</string>
@@ -631,4 +602,5 @@
     <string name="playback_skipped_not_found">“%1$s” pulada: não encontrada no YouTube Music</string>
     <string name="playback_skipped_unavailable">“%1$s” pulada: indisponível no YouTube</string>
     <string name="onboarding_consent_crash_reports">Os relatórios de falhas vão para o Firebase Crashlytics para que as falhas sejam corrigidas. Eles não têm dados pessoais, e você pode desativá-los em Configurações › Privacidade.</string>
+    <string name="library_recently_added">Adicionados recentemente</string>
 </resources>

@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import `in`.melo.presentation.components.ShimmerBox
+import `in`.melo.sharedui.components.ShimmerBox
 import `in`.melo.ui.theme.MeloLayout
 
 @Composable

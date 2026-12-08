@@ -69,90 +69,111 @@ fun TimerOptionsBottomSheet(
     onCancelTimer: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    MeloBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        SleepTimerContent(
+            onPlayCounter, activeTimerValueDisplay, activeTimerDurationMinutes, playCount, isEndOfTrackTimerActive,
+            onDismiss, onCancelCountedPlay, onSetPredefinedTimer, onSetEndOfTrackTimer, onCancelTimer, showHeader = true,
+        )
+    }
+}
+
+/** The timer's choices, for a sheet or for a page inside the song menu. */
+@Composable
+fun SleepTimerContent(
+    onPlayCounter: (count: Int) -> Unit,
+    activeTimerValueDisplay: String?,
+    activeTimerDurationMinutes: Int?,
+    playCount: Float,
+    isEndOfTrackTimerActive: Boolean,
+    onDismiss: () -> Unit,
+    onCancelCountedPlay: () -> Unit,
+    onSetPredefinedTimer: (minutes: Int) -> Unit,
+    onSetEndOfTrackTimer: (enable: Boolean) -> Unit,
+    onCancelTimer: () -> Unit,
+    showHeader: Boolean,
+) {
     var pickingCustom by rememberSaveable { mutableStateOf(false) }
     val songsLeft = playCount.toInt()
     val custom = activeTimerDurationMinutes?.takeIf { it !in SleepTimer.PRESETS }
     val running = activeTimerDurationMinutes != null || songsLeft > 0
-
-    MeloBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .animateContentSize()
-                .padding(horizontal = MeloLayout.PageGutter)
-                .padding(bottom = MeloLayout.Space4),
-        ) {
-            if (pickingCustom) {
-                CustomTimerPage(
-                    initialMinutes = custom ?: 90,
-                    onBack = { pickingCustom = false },
-                    onStart = { minutes ->
-                        onSetPredefinedTimer(minutes)
-                        onDismiss()
-                    },
-                )
-                return@Column
-            }
-            TimerHeader(
-                title = stringResource(R.string.sleep_timer_title),
-                subtitle = when {
-                    activeTimerDurationMinutes != null && activeTimerValueDisplay != null ->
-                        stringResource(R.string.sleep_timer_pauses_in, activeTimerValueDisplay)
-                    isEndOfTrackTimerActive -> stringResource(R.string.sleep_timer_pauses_after_song)
-                    songsLeft > 1 -> stringResource(R.string.sleep_timer_pauses_after_songs, songsLeft)
-                    else -> stringResource(R.string.sleep_timer_idle)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .padding(horizontal = MeloLayout.PageGutter)
+            .padding(bottom = MeloLayout.Space4),
+    ) {
+        if (pickingCustom) {
+            CustomTimerPage(
+                initialMinutes = custom ?: 90,
+                onBack = { pickingCustom = false },
+                onStart = { minutes ->
+                    onSetPredefinedTimer(minutes)
+                    onDismiss()
                 },
             )
-            MeloGroupedList {
-                // Finishing the song is what people reach for at the end of a listen, so it leads.
+            return@Column
+        }
+        if (showHeader) TimerHeader(
+            title = stringResource(R.string.sleep_timer_title),
+            subtitle = when {
+                activeTimerDurationMinutes != null && activeTimerValueDisplay != null ->
+                    stringResource(R.string.sleep_timer_pauses_in, activeTimerValueDisplay)
+                isEndOfTrackTimerActive -> stringResource(R.string.sleep_timer_pauses_after_song)
+                songsLeft > 1 -> stringResource(R.string.sleep_timer_pauses_after_songs, songsLeft)
+                else -> stringResource(R.string.sleep_timer_idle)
+            },
+        )
+        MeloGroupedList {
+            // Finishing the song is what people reach for at the end of a listen, so it leads.
+            TimerRow(
+                label = stringResource(R.string.sleep_timer_after_song),
+                selected = isEndOfTrackTimerActive,
+            ) {
+                onSetEndOfTrackTimer(true)
+                onDismiss()
+            }
+            SongCountRow(
+                activeCount = songsLeft.takeIf { it > 1 },
+                onStart = { count ->
+                    onPlayCounter(count)
+                    onDismiss()
+                },
+            )
+        }
+        Spacer(Modifier.height(MeloLayout.Space4))
+        MeloGroupedList {
+            SleepTimer.PRESETS.forEach { minutes ->
                 TimerRow(
-                    label = stringResource(R.string.sleep_timer_after_song),
-                    selected = isEndOfTrackTimerActive,
+                    label = timerLength(minutes),
+                    selected = minutes == activeTimerDurationMinutes,
                 ) {
-                    onSetEndOfTrackTimer(true)
+                    onSetPredefinedTimer(minutes)
                     onDismiss()
                 }
-                SongCountRow(
-                    activeCount = songsLeft.takeIf { it > 1 },
-                    onStart = { count ->
-                        onPlayCounter(count)
-                        onDismiss()
-                    },
-                )
             }
+            TimerRow(
+                label = stringResource(R.string.sleep_timer_custom),
+                value = custom?.let { timerLength(it) },
+                selected = custom != null,
+                chevron = true,
+            ) { pickingCustom = true }
+        }
+        if (running) {
             Spacer(Modifier.height(MeloLayout.Space4))
             MeloGroupedList {
-                SleepTimer.PRESETS.forEach { minutes ->
-                    TimerRow(
-                        label = timerLength(minutes),
-                        selected = minutes == activeTimerDurationMinutes,
-                    ) {
-                        onSetPredefinedTimer(minutes)
-                        onDismiss()
-                    }
-                }
                 TimerRow(
-                    label = stringResource(R.string.sleep_timer_custom),
-                    value = custom?.let { timerLength(it) },
-                    selected = custom != null,
-                    chevron = true,
-                ) { pickingCustom = true }
-            }
-            if (running) {
-                Spacer(Modifier.height(MeloLayout.Space4))
-                MeloGroupedList {
-                    TimerRow(
-                        label = stringResource(R.string.sleep_timer_turn_off),
-                        selected = false,
-                        color = MaterialTheme.colorScheme.error,
-                    ) {
-                        onCancelTimer()
-                        onCancelCountedPlay()
-                        onDismiss()
-                    }
+                    label = stringResource(R.string.sleep_timer_turn_off),
+                    selected = false,
+                    color = MaterialTheme.colorScheme.error,
+                ) {
+                    onCancelTimer()
+                    onCancelCountedPlay()
+                    onDismiss()
                 }
             }
         }
+
     }
 }
 

@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,6 +81,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1042,7 +1045,9 @@ internal fun FullPlayerAlbumCoverSection(
     ) {
         // Full screen, the cover takes whatever height it is given down to the deck, cropped to fill.
         val carouselHeight = if (fullBleed) {
-            if (constraints.hasBoundedHeight && maxHeight > maxWidth) maxHeight else maxWidth
+            // The caller caps the height on a short screen. Use that cap even below the width:
+            // forcing a full-width square there pushed the deck and its time labels off the bottom.
+            if (constraints.hasBoundedHeight) maxHeight.coerceAtLeast(120.dp) else maxWidth
         } else when (carouselStyle) {
             CarouselStyle.NO_PEEK -> maxWidth
             CarouselStyle.ONE_PEEK -> maxWidth * 0.8f
@@ -1136,19 +1141,32 @@ internal fun FullPlayerPortraitContent(
         }
         return
     }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(paddingValues)
-            .padding(
-                horizontal = 24.dp,
-                vertical = 0.dp
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceAround
-    ) {
-        albumCoverSection(Modifier)
-        PlayerDeck(songMetadataSection, lyricStripSection, playerProgressSection, controlsSection)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        var deckHeightPx by remember { mutableIntStateOf(0) }
+        // Keep the deck's own height on a short screen. A cover that is a full screen-width
+        // square can push the scrubber and its time labels past the bottom edge; capping it
+        // here leaves room for them instead of clipping the end of Now Playing.
+        val coverMax = with(density) {
+            val room = (maxHeight - paddingValues.calculateTopPadding() - paddingValues.calculateBottomPadding()).toPx()
+            (room - deckHeightPx - 16.dp.toPx()).coerceAtLeast(0f).toDp()
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(
+                    horizontal = 24.dp,
+                    vertical = 0.dp
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceAround
+        ) {
+            albumCoverSection(Modifier.heightIn(max = coverMax))
+            Box(Modifier.onSizeChanged { deckHeightPx = it.height }) {
+                PlayerDeck(songMetadataSection, lyricStripSection, playerProgressSection, controlsSection)
+            }
+        }
     }
 }
 
@@ -1169,8 +1187,15 @@ private fun PlayerDeck(
         }
         val spread = LocalDeckSpread.current
         Spacer(Modifier.height(4.dp + spread.title))
-        lyricStripSection()
-        playerProgressSection()
+        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - `in`.melo.presentation.components.QueueDeck.shown }) {
+            lyricStripSection()
+        }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { `in`.melo.presentation.components.QueueDeck.topPx = 0f } }
+        Box(
+            Modifier.fillMaxWidth().onGloballyPositioned {
+                `in`.melo.presentation.components.QueueDeck.topPx = it.positionInRoot().y
+            },
+        ) { playerProgressSection() }
         Spacer(Modifier.height(4.dp + spread.transport))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             controlsSection()
@@ -1219,9 +1244,18 @@ private fun FullBleedPortraitContent(
         // feeds back into what is measured.
         var naturalDeckPx by remember { mutableIntStateOf(0) }
         val squareBottom = statusTop + FULL_BLEED_TOP_STRIP + maxWidth
+        // On a screen too short for the whole square and the deck, give the deck its height
+        // first: the scrubber and time labels sit at the bottom of it and were the part lost
+        // when the cover took a full screen-width square.
+        val deckHeight = with(density) { naturalDeckPx.toDp() }
+        val coverBottom = if (naturalDeckPx == 0) squareBottom else minOf(
+            squareBottom,
+            (maxHeight - bottomPad - FULL_BLEED_DECK_FOOT - FULL_BLEED_TITLE_GAP - deckHeight)
+                .coerceAtLeast(statusTop + FULL_BLEED_TOP_STRIP + 120.dp),
+        )
         val (halfSpreadPx, titleExtraPx) = with(density) {
             val slackPx = if (naturalDeckPx == 0) 0 else (
-                (maxHeight - bottomPad - FULL_BLEED_DECK_FOOT - squareBottom - FULL_BLEED_TITLE_GAP).roundToPx() -
+                (maxHeight - bottomPad - FULL_BLEED_DECK_FOOT - coverBottom - FULL_BLEED_TITLE_GAP).roundToPx() -
                     naturalDeckPx
                 ).coerceAtLeast(0)
             val half = minOf(slackPx, FULL_BLEED_SPREAD_MAX.roundToPx()) / 2
@@ -1231,7 +1265,7 @@ private fun FullBleedPortraitContent(
         }
         val grantedPx = halfSpreadPx * 2 + titleExtraPx
         val spread = with(density) { DeckSpread(transport = halfSpreadPx.toDp(), title = titleExtraPx.toDp()) }
-        albumCoverSection(Modifier.height(squareBottom + FULL_BLEED_TITLE_GAP / 2))
+        albumCoverSection(Modifier.height(coverBottom + FULL_BLEED_TITLE_GAP / 2))
         Column(
             modifier = Modifier
                 .fillMaxSize()

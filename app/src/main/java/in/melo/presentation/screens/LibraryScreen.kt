@@ -29,12 +29,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -60,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +75,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import `in`.melo.presentation.components.HomeGradientTopBar
+import `in`.melo.presentation.components.fadeUnderBar
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -212,9 +216,16 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val requestedTab by ui.requestedLibraryTab.collectAsStateWithLifecycle()
+    // Null is the landing page; a section is one of the tabs opened as a page of its own.
+    var sectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val section = libraryTabs.firstOrNull { it.storageKey == sectionKey }
     LaunchedEffect(requestedTab) {
         val requested = libraryTabs.indexOfFirst { it.storageKey == requestedTab }
-        if (requested >= 0) { pagerState.scrollToPage(requested); ui.requestedLibraryTab.value = null }
+        if (requested >= 0) {
+            pagerState.requestScrollToPage(requested)
+            sectionKey = libraryTabs[requested].storageKey
+            ui.requestedLibraryTab.value = null
+        }
     }
     val currentTab = libraryTabs[pagerState.currentPage.coerceIn(0, libraryTabs.lastIndex)]
     var librarySearchOpen by rememberSaveable { mutableStateOf(false) }
@@ -232,6 +243,8 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
         librarySearchQuery = ""
         searchKeyboard?.hide()
     }
+    BackHandler(enabled = section != null && !librarySearchOpen) { sectionKey = null }
+    LaunchedEffect(section) { if (section == null) { librarySearchOpen = false; librarySearchQuery = "" } }
     var importing by remember { mutableStateOf(false) }
     // Each tab's sort is kept between launches, as iOS keeps a library's sort.
     val sortContext = androidx.compose.ui.platform.LocalContext.current
@@ -309,6 +322,17 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
         optionsFor = it
     }
 
+    val suggestions = remember(localPlaylists, youTubePlaylists, content?.playlists, content?.albums, content?.artists, listening) {
+        (localPlaylists.map { it.asMusic() } + youTubePlaylists + content?.playlists.orEmpty() +
+            content?.albums.orEmpty() + content?.artists.orEmpty())
+            .sortedWith(compareByDescending<Music> { listening[it.id]?.lastPlayed ?: 0L }.thenByDescending { listening[it.id]?.plays ?: 0 })
+            .take(6)
+    }
+    val recentlyPlayed = remember(history) { history.map { it.track }.distinctBy { it.id }.take(15) }
+    val recentlyAdded = remember(localTracks, content?.savedTracks) {
+        localTracks.sortedByDescending { it.addedAt }.take(15).ifEmpty { content?.savedTracks.orEmpty().take(15) }
+    }
+
     val gradientColors = if (LocalMeloDarkTheme.current) {
         listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = MeloAlpha.Tertiary), Color.Transparent)
     } else {
@@ -339,30 +363,12 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                     onProfileClick = { navController.navigateSafely(Screen.SettingsCategory.createRoute("account")) },
                     transparentContainer = true,
                     settingsButtonDirect = true,
-                    title = stringResource(R.string.library_screen_title),
+                    title = stringResource(section?.titleRes ?: R.string.library_screen_title),
                 )
-                LazyRow(
-                    state = tabRowState,
-                    horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
-                    contentPadding = PaddingValues(horizontal = MeloLayout.PageGutter),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    itemsIndexed(libraryTabs, key = { _, tab -> tab.storageKey }) { index, tab ->
-                        val selected = pagerState.currentPage == index
-                        // The shared chip: glass over the colour background, solid in its colour when chosen.
-                        MeloChip(
-                            label = stringResource(tab.titleRes),
-                            selected = selected,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            onWash = true,
-                        )
-                    }
-                }
             }
         }
     ) { inner ->
-        Box(Modifier.padding(top = inner.calculateTopPadding()).fillMaxSize()) {
+        Box(Modifier.padding(top = if (section == null) 0.dp else inner.calculateTopPadding()).fillMaxSize()) {
             Column(Modifier.background(if (`in`.melo.presentation.components.LocalAmbientBackground.current) Color.Transparent else headerContainerColor).fillMaxSize()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -370,7 +376,7 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                     shape = androidx.compose.ui.graphics.RectangleShape
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        Row(
+                        if (section != null) Row(
                             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -449,7 +455,23 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                             onRefresh = model::refreshLibrary,
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            if (currentTab == LibraryTabId.DOWNLOADS && content == null) {
+                            if (section == null) {
+                                LibraryLanding(
+                                    tabs = libraryTabs,
+                                    suggestions = suggestions,
+                                    recentlyPlayed = recentlyPlayed,
+                                    recentlyAdded = recentlyAdded,
+                                    bottom = bottomPadding,
+                                    top = inner.calculateTopPadding(),
+                                    onOpenSection = { tab ->
+                                        pagerState.requestScrollToPage(libraryTabs.indexOf(tab))
+                                        sectionKey = tab.storageKey
+                                    },
+                                    onImport = { importing = true },
+                                    onOpen = open,
+                                    onLongPress = pin,
+                                )
+                            } else if (currentTab == LibraryTabId.DOWNLOADS && content == null) {
                                 DownloadsTab(ui, navController, downloadsTitle, bottomPadding, filteredDownloadCollections, searchQuery)
                             } else if (content == null) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -462,7 +484,7 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                                     )
                                 }
                             } else {
-                                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize(), userScrollEnabled = false) { page ->
                                     val tab = libraryTabs[page]
                                     val isEmpty = when (tab) {
                                         LibraryTabId.PLAYLISTS -> localPlaylists.isEmpty() && youTubePlaylists.isEmpty() && content.playlists.isEmpty()
@@ -621,6 +643,7 @@ private fun LikedTab(
 ) {
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
     val saved by model.favorites.collectAsStateWithLifecycle()
+    val downloadCollections by ui.downloadCollections.collectAsStateWithLifecycle()
     val matchingTracks = remember(content.savedTracks, searchQuery) { content.savedTracks.matchingLibrarySearch(searchQuery) }
     val songs = remember(matchingTracks, saved) { matchingTracks.map { it.toSong(it.id in saved) } }
     var selected by remember { mutableStateOf<Song?>(null) }
@@ -641,6 +664,18 @@ private fun LikedTab(
             contentPadding = PaddingValues(top = 4.dp, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.components.listSpacing()),
         ) {
+            if (searchQuery.isBlank() && songs.isNotEmpty() && ui.likedSongs.id !in downloadCollections) {
+                item(key = "liked_download_all") {
+                    TextButton(
+                        onClick = { ui.downloadItem(ui.likedSongs) },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        Icon(MeloIcons.DownloadForOffline, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.download_all))
+                    }
+                }
+            }
             itemsIndexed(songs, key = { index, song -> "$index-${song.id}" }) { _, song ->
                 val current = stable.currentSong?.id == song.id
                 EnhancedSongListItem(

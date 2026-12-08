@@ -215,11 +215,22 @@ fun AddToLocalPlaylistSheet(
                     }
                 }
                 items(playlists, key = { it.id }) { playlist ->
+                    val itemIds = remember(item) {
+                        if (item.kind == `in`.melo.data.MusicKind.Track) listOf(item.id) else item.tracks
+                    }
+                    val alreadyAdded = itemIds.isNotEmpty() && itemIds.all { id -> playlist.tracks.any { it.id == id } }
+                    val alreadyContains = stringResource(R.string.playlist_already_contains, playlist.name)
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(MeloLayout.PanelShape)
-                            .clickable { ui.addToLocalPlaylist(playlist.id, item); onDismiss() }
+                            .clickable {
+                                if (alreadyAdded) {
+                                    ui.sendToast(alreadyContains)
+                                } else {
+                                    ui.addToLocalPlaylist(playlist.id, item); onDismiss()
+                                }
+                            }
                             .padding(MeloLayout.Space3),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -232,7 +243,20 @@ fun AddToLocalPlaylistSheet(
                             playlist.name, Modifier.weight(1f).padding(horizontal = 12.dp),
                             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        LocalBadge()
+                        if (alreadyAdded) {
+                            Icon(
+                                MeloIcons.CheckCircle, contentDescription = null,
+                                modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                stringResource(R.string.playlist_added_label),
+                                modifier = Modifier.padding(start = 6.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            LocalBadge()
+                        }
                     }
                 }
             }

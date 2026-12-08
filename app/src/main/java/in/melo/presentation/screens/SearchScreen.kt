@@ -166,20 +166,21 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                `in`.melo.presentation.components.MeloSearchField(
+                `in`.melo.sharedui.components.SearchField(
                     query = searchQuery,
                     onQueryChange = {
                         searchQuery = it
                         model.search(it)
                     },
-                    onSearch = { query ->
-                        model.search(query, false)
+                    onSubmit = {
+                        model.search(searchQuery, false)
                         keyboard?.hide()
                     },
                     placeholder = stringResource(R.string.search_placeholder),
-                    clearDescription = stringResource(R.string.search_cd_clear_search_query),
-                    searchIconDescription = stringResource(R.string.search_cd_search_icon),
                     modifier = Modifier.weight(1f),
+                    shape = MeloLayout.PillShape,
+                    height = `in`.melo.presentation.components.SearchFieldHeight,
+                    surface = `in`.melo.presentation.components.searchFieldSurface(),
                 )
                 IconButton(
                     modifier = Modifier.size(MeloLayout.ControlVisual),

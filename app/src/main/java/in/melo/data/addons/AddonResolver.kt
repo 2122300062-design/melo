@@ -123,10 +123,12 @@ object AddonResolver {
     }
 
     /**
-     * The add-ons a download may be kept from: those playback may use now, less those whose
-     * manifest asks to be kept to playback (`allowDownloads: 0`).
+     * The add-ons a download may be kept from: every enabled add-on whose manifest allows
+     * downloads. Unlike playback, a download is a file written to storage, so it does not need
+     * a lossless-capable output connected: excluding those add-ons here made a FLAC add-on
+     * silently fall back to a lossy YouTube Music file on Bluetooth or speaker output.
      */
-    fun downloadAddons(): List<AddonConfig> = playbackAddons().filter { it.allowDownloads }
+    fun downloadAddons(): List<AddonConfig> = store.enabled().filter { it.allowDownloads }
 
     /** Whether the listener has JioSaavn switched on as a built-in source. */
     fun jioSaavnOn(): Boolean = ::app.isInitialized && SettingsStore.get(app).settings.value.jioSaavn
@@ -190,7 +192,10 @@ object AddonResolver {
                         (!held.first.format.beats(found.first.format) && rank.getValue(found.first.addonId) < rank.getValue(held.first.addonId))
                     if (wins) best = found
                 }
-                if (best != null) break
+                // A download is kept for later, so it should not settle for the first add-on
+                // that answers with a lossy copy while another holds the FLAC: keep asking
+                // until a lossless answer arrives or every add-on has answered.
+                if (best != null && (!forDownload || best.first.format.isLossless == true)) break
             }
         } finally {
             running.forEach { it.cancel() }

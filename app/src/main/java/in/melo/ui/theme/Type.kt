@@ -14,6 +14,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import `in`.melo.sharedui.theme.sharedTypography
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -63,23 +64,7 @@ private fun sans(size: Int, height: Int, weight: FontWeight = FontWeight.Normal,
  * - bodyLarge / bodyMedium: running text and a row's second line.
  * - bodySmall / labelMedium / labelSmall: captions, metadata and badges.
  */
-val Typography = Typography(
-    displayLarge = sans(38, 44, FontWeight.Bold, -0.6f),
-    displayMedium = sans(34, 41, FontWeight.Bold, -0.4f),
-    displaySmall = sans(34, 41, FontWeight.Bold, -0.4f),
-    headlineLarge = sans(34, 41, FontWeight.Bold, -0.4f),
-    headlineMedium = sans(28, 34, FontWeight.Bold, -0.3f),
-    headlineSmall = sans(22, 28, FontWeight.Bold, -0.25f),
-    titleLarge = sans(20, 25, FontWeight.Bold, -0.2f),
-    titleMedium = sans(17, 22, FontWeight.SemiBold, -0.2f),
-    titleSmall = sans(15, 20, FontWeight.SemiBold, -0.1f),
-    bodyLarge = sans(16, 22, spacing = -0.1f),
-    bodyMedium = sans(14, 19),
-    bodySmall = sans(12, 16),
-    labelLarge = sans(15, 20, FontWeight.SemiBold, -0.1f),
-    labelMedium = sans(13, 18, FontWeight.Medium),
-    labelSmall = sans(11, 13, FontWeight.SemiBold, 0.1f),
-)
+val Typography = sharedTypography(MeloSans)
 
 /**
  * Font sizes for text that sets its size apart from a [Typography] role, such as a style

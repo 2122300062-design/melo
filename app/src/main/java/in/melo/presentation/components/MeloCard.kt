@@ -32,7 +32,7 @@ fun MeloCard(
     // Inside a grouped list the card is just a row: no rim, no scale, a highlight on press.
     val grouped = LocalMeloGrouped.current
     val shape = if (grouped) androidx.compose.ui.graphics.RectangleShape else shape
-    val panelModifier = (if (onClick != null && !grouped) modifier.meloPress(interactionSource) else modifier)
+    val panelModifier = modifier
         .meloPanel(shape, color)
     val inner: @Composable () -> Unit = {
         androidx.compose.runtime.CompositionLocalProvider(LocalMeloGrouped provides false) { content() }

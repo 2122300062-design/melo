@@ -25,7 +25,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.max
 
 internal data class SheetOverlayState(
     val internalIsKeyboardVisible: Boolean,
@@ -100,7 +99,9 @@ internal fun rememberSheetOverlayState(
     val queueVisualOpenFraction by queueVisualOpenFractionState
  
     val bottomSheetOpenFractionState = remember(queueVisualOpenFractionState, castSheetOpenFraction) {
-        derivedStateOf { max(queueVisualOpenFractionState.value, castSheetOpenFraction) }
+        // The queue opens inside the player and leaves its deck on screen, so only the cast sheet
+        // covers the player (and makes it recede and pause its live updates).
+        derivedStateOf { castSheetOpenFraction }
     }
     val bottomSheetOpenFraction by bottomSheetOpenFractionState
  

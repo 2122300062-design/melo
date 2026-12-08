@@ -138,3 +138,30 @@ internal fun actionName(action: DetailAction): String = stringResource(when (act
     DetailAction.CONVERT -> R.string.convert_to
     DetailAction.DELETE -> R.string.playlist_delete
 })
+
+/** The page's buttons as the ⋮ menu over its cover, in the order Settings gives them. */
+@Composable
+internal fun DetailMoreMenu(page: DetailPage, actions: List<ActionSpec>, ui: PlayerViewModel) {
+    val settings by ui.settings.collectAsStateWithLifecycle()
+    val available = actions.associateBy { it.action }
+    val ordered = settings.actions(page).mapNotNull { slot -> available[slot.action] }
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        GlassCircleButton(
+            icon = MeloIcons.MoreVert,
+            contentDescription = stringResource(R.string.detail_more_actions),
+            onClick = { expanded = true },
+        )
+        MeloMenu(expanded = expanded, onDismiss = { expanded = false }) {
+            ordered.forEach { spec ->
+                MeloMenuItem(
+                    label = spec.label,
+                    icon = { Icon(spec.icon, null) },
+                    enabled = spec.enabled,
+                    destructive = spec.destructive,
+                    onClick = { expanded = false; spec.onClick() },
+                )
+            }
+        }
+    }
+}

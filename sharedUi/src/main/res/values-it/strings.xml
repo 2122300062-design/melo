@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shared_search_hint">Artisti, brani, testi e altro</string>
+    <string name="shared_search">Cerca</string>
+    <string name="shared_clear_search">Cancella ricerca</string>
+</resources>

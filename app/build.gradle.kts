@@ -60,6 +60,7 @@ android {
         buildConfigField("String", "SONOSPHERE_API_KEY", "\"${scrobbleKey("SONOSPHERE_API_KEY")}\"")
         buildConfigField("String", "SONOSPHERE_SECRET", "\"${scrobbleKey("SONOSPHERE_SECRET")}\"")
         buildConfigField("boolean", "IS_TV", "false")
+        buildConfigField("boolean", "IS_ISLAND", "false")
     }
 
     // One code base, two apps: the phone app and the Android TV app, which installs beside it.
@@ -73,6 +74,14 @@ android {
             dimension = "device"
             applicationIdSuffix = ".tv"
             buildConfigField("boolean", "IS_TV", "true")
+        }
+        // The phone app under a package name ColorOS (Fluid Cloud) and OriginOS (Atomic Island)
+        // already list for their media capsule, which is offered only to apps they allow by name.
+        // It replaces any installed app with that name and cannot sit beside it.
+        create("island") {
+            dimension = "device"
+            applicationId = "com.netease.cloudmusic"
+            buildConfigField("boolean", "IS_ISLAND", "true")
         }
     }
 
@@ -125,9 +134,10 @@ android {
  * re-jar it; the dependencies it would have carried are declared by hand below.
  */
 // The Firebase project knows only the phone app, so the TV app is built without Firebase's
-// resources; analytics then stays off on TV, which the app already allows for.
+// resources; analytics then stays off on TV, which the app already allows for. The island app
+// has a package name of its own too, and is built the same way.
 tasks.configureEach {
-    if (name.contains("TvDebug") || name.contains("TvRelease")) {
+    if (name.contains("TvDebug") || name.contains("TvRelease") || name.contains("IslandDebug") || name.contains("IslandRelease")) {
         if (name.contains("GoogleServices")) enabled = false
     }
 }
@@ -148,6 +158,7 @@ val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>
 }
 
 dependencies {
+    implementation(project(":sharedUi"))
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-crashlytics")

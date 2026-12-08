@@ -37,6 +37,8 @@ data class CatalogDetail(
  */
 data class ArtistProfile(
     val monthlyListeners: Long? = null,
+    /** YouTube Music channel subscribers, rounded as it gives them. */
+    val subscribers: Long? = null,
     val worldRank: Int? = null,
     /** Play counts of the popular tracks, by track ID. */
     val playCounts: Map<String, Long> = emptyMap(),

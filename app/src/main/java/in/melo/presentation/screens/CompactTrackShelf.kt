@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.ui.theme.artworkOutline
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -81,7 +82,7 @@ private fun CompactTrackRow(track: Music, onClick: () -> Unit, onOptions: () -> 
     val shape = MeloLayout.SmallArtworkShape
     Row(
         Modifier.fillMaxWidth().heightIn(min = RowHeight)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onOptions),
+            .longPressMenuClickable(onClick = onClick, onLongClick = onOptions),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SmartImage(
@@ -92,7 +93,8 @@ private fun CompactTrackRow(track: Music, onClick: () -> Unit, onOptions: () -> 
         Row(
             Modifier.weight(1f).heightIn(min = RowHeight).padding(start = MeloLayout.Space3)
                 .drawBehind {
-                    if (showSeparator) {
+                    // The hairline belongs to the list, so a lifted row goes without it.
+                    if (showSeparator && !`in`.melo.sharedui.components.LongPressOrigin.recording) {
                         val y = size.height - MeloLayout.Hairline.toPx() / 2f
                         drawLine(separator, Offset(0f, y), Offset(size.width, y), MeloLayout.Hairline.toPx())
                     }

@@ -62,7 +62,7 @@ object SearchRanking {
     }
 
     private fun identity(item: Music): String {
-        val artist = item.subtitle.split(',', '&').firstOrNull().orEmpty().foldForSearch().trim()
+        val artist = ArtistCredits.primary(item.subtitle).foldForSearch().trim()
         val title = item.title.foldForSearch().replace(Regex("\\s*[(\\[].*$"), "").trim()
         return "${item.kind}|$title|${if (item.kind == MusicKind.Artist) "" else artist}"
     }

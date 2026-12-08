@@ -8,6 +8,8 @@
  */
 package `in`.melo.presentation.components
 
+import `in`.melo.sharedui.components.longPressMenuClickable
+import `in`.melo.sharedui.components.ShimmerBox
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -129,7 +131,7 @@ private fun LibraryArtworkRow(
     Row(
         Modifier.fillMaxWidth().clip(MeloLayout.CardShape)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongPress)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .semantics { this.selected = selected }.padding(horizontal = MeloLayout.Space4, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

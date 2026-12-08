@@ -66,7 +66,7 @@ fun AnimatedPlaybackControls(
         val previousDent = rememberPressDent()
         IconButton(onClick = { feedback(`in`.melo.presentation.utils.Haptic.SkipPrevious, onPrevious) }, modifier = Modifier.size(64.dp).pressSink(previousDent),
             interactionSource = previousDent.interactions) {
-            Icon(MeloIcons.SkipPrevious, stringResource(R.string.melo_previous),
+            Icon(MeloIcons.Rewind, stringResource(R.string.melo_previous),
                 Modifier.size(iconSize), tint = LocalMaterialTheme.current.onSurface)
         }
         // Sinks under the finger and its light turns over, like a pushed-in dish.
@@ -94,7 +94,7 @@ fun AnimatedPlaybackControls(
         val nextDent = rememberPressDent()
         IconButton(onClick = { feedback(`in`.melo.presentation.utils.Haptic.SkipNext, onNext) }, modifier = Modifier.size(64.dp).pressSink(nextDent),
             interactionSource = nextDent.interactions) {
-            Icon(MeloIcons.SkipNext, stringResource(R.string.melo_next),
+            Icon(MeloIcons.FastForward, stringResource(R.string.melo_next),
                 Modifier.size(iconSize), tint = LocalMaterialTheme.current.onSurface)
         }
     }

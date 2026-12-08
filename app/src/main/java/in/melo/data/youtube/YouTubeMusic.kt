@@ -178,6 +178,10 @@ object YouTubeMusic {
         throw YouTubeFailure("YouTube Music did not return tracks for this mix.")
     }
 
+    /** The chips YouTube Music shows above the radio of [videoId]. */
+    internal fun radioStyles(videoId: String): List<RadioStyle> =
+        parseRadioStyles(musicRequest("next", JSONObject().put("playlistId", "RDAMVM$videoId").put("videoId", videoId)))
+
     /** A catalogue request for the album, artist and track pages. */
     internal fun browseRequest(endpoint: String, body: JSONObject): JSONObject = musicRequest(endpoint, body)
 

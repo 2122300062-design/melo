@@ -1,22 +1,14 @@
 <resources>
-    <string name="melo_home_eyebrow">LE SON. RIEN D’AUTRE.</string>
-    <string name="melo_home_title">Votre musique.\nRien d’autre.</string>
-    <string name="melo_home_subtitle">Un peu moins de bruit. Beaucoup plus de musique.</string>
     <string name="melo_discover">Découvrir</string>
     <string name="melo_intro">Place à la musique.</string>
     <string name="melo_intro_sources">Spotify. YouTube Music. Vos fichiers.\nTout simplement réunis.</string>
-    <string name="melo_edition">MELO / LA MUSIQUE, SIMPLEMENT</string>
     <string name="melo_updates_unavailable">Les mises à jour de Melo ne sont pas configurées pour cette version.</string>
     <string name="melo_previous">Piste précédente</string>
     <string name="melo_next">Piste suivante</string>
     <string name="melo_pause">Pause</string>
     <string name="melo_player_description">Lecteur Melo : %1$s</string>
     <string name="melo_home_compact_title">Écouter maintenant</string>
-    <string name="melo_cover_of">Pochette de %1$s</string>
-    <string name="melo_connecting">Connexion à l’appareil…</string>
     <string name="melo_preparing">Préparation de la lecture…</string>
-    <string name="melo_loading_audio">Chargement audio…</string>
-    <string name="melo_audio_details">Détails audio</string>
     <string name="melo_loading_library">Chargement de votre musique…</string>
     <string name="melo_library_error_title">Impossible d’actualiser votre musique</string>
     <string name="melo_retry">Réessayer</string>

@@ -93,7 +93,7 @@ import `in`.melo.ui.theme.LocalMeloDarkTheme
 import `in`.melo.presentation.viewmodel.ColorSchemePair
 import `in`.melo.presentation.viewmodel.PlayerViewModel
 import `in`.melo.presentation.components.SmartImage
-import `in`.melo.presentation.components.ShimmerBox
+import `in`.melo.sharedui.components.ShimmerBox
 import `in`.melo.presentation.components.AutoScrollingTextOnDemand
 import `in`.melo.presentation.components.subcomps.AutoSizingTextToFill
 import `in`.melo.presentation.components.subcomps.TightWrapText

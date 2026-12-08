@@ -171,13 +171,15 @@ fun SettingsScreen(model: MeloModel, navController: NavHostController) {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     SettingsScaffold(stringResource(R.string.common_settings), navController) {
-        `in`.melo.presentation.components.MeloSearchField(
+        `in`.melo.sharedui.components.SearchField(
             query = query,
             onQueryChange = { query = it },
+            onSubmit = { focus.clearFocus() },
             placeholder = stringResource(R.string.settings_search_hint),
             modifier = Modifier.fillMaxWidth(),
-            onSearch = { focus.clearFocus() },
-            clearDescription = stringResource(R.string.common_clear),
+            shape = `in`.melo.ui.theme.MeloLayout.PillShape,
+            height = `in`.melo.presentation.components.SearchFieldHeight,
+            surface = `in`.melo.presentation.components.searchFieldSurface(),
         )
         if (query.isBlank()) SettingsOverview(model, navController)
         else SettingsSearchResults(model, navController, query)
@@ -614,6 +616,11 @@ private fun PlaybackSettings(model: MeloModel, navController: NavHostController)
         SettingsSection(title = stringResource(R.string.settings_section_queue)) {
             SwitchSettingItem(stringResource(R.string.settings_persistent_shuffle_title), stringResource(R.string.settings_persistent_shuffle_subtitle), s.persistentShuffle, { v -> update { it.copy(persistentShuffle = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_shuffle_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_show_queue_history_title), stringResource(R.string.settings_show_queue_history_subtitle), s.showQueueHistory, { v -> update { it.copy(showQueueHistory = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) })
+            SwitchSettingItem(stringResource(R.string.settings_autoplay_similar_title), stringResource(R.string.settings_autoplay_similar_subtitle), s.autoplaySimilarSongs, { v -> update { it.copy(autoplaySimilarSongs = v) } }, leadingIcon = { Icon(MeloIcons.Radio, null, tint = MaterialTheme.colorScheme.secondary) })
+            if (model.discovery.collectAsStateWithLifecycle().value.spotifyEnabled) {
+                SwitchSettingItem(stringResource(R.string.settings_spotify_algorithm_title), stringResource(R.string.settings_spotify_algorithm_subtitle), s.spotifyAlgorithm, { v -> update { it.copy(spotifyAlgorithm = v) } }, leadingIcon = { Icon(MeloIcons.Radio, null, tint = MaterialTheme.colorScheme.secondary) })
+            }
+            SwitchSettingItem(stringResource(R.string.settings_dont_repeat_title), stringResource(R.string.settings_dont_repeat_subtitle), s.dontRepeatSuggestions, { v -> update { it.copy(dontRepeatSuggestions = v) } }, leadingIcon = { Icon(MeloIcons.Radio, null, tint = MaterialTheme.colorScheme.secondary) })
         }
         SettingsSection(title = stringResource(R.string.settings_section_background)) {
             SwitchSettingItem(stringResource(R.string.settings_keep_playing_title), stringResource(R.string.settings_keep_playing_subtitle), s.keepPlayingInBackground, { v -> update { it.copy(keepPlayingInBackground = v) } }, leadingIcon = { Icon(MeloIcons.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) })

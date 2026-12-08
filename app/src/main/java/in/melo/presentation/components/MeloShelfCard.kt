@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.components
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -63,11 +64,8 @@ fun MeloShelfCard(
     val align = if (centered) TextAlign.Center else TextAlign.Start
     Column(
         modifier
-            .meloPress(interactions)
-            .combinedClickable(
-                interactionSource = interactions, indication = null, role = Role.Button,
-                onClick = onClick, onLongClick = onLongClick,
-            ),
+            .homePress(interactions)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongClick, interactionSource = interactions),
         verticalArrangement = Arrangement.spacedBy(CardTextGap),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {

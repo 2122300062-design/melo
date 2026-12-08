@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.components.MeloPullToRefreshBox
 import androidx.compose.foundation.layout.offset
@@ -370,10 +371,10 @@ private fun PodcastCard(
         modifier = Modifier
             .width(168.dp)
             .homePress(interactions)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = interactions)
             .artworkOutline(MeloLayout.CardShape)
             .clip(MeloLayout.CardShape)
             .background(MaterialTheme.colorScheme.surface)
-            .combinedClickable(role = Role.Button, interactionSource = interactions, indication = null, onClick = onClick, onLongClick = onLongPress)
             .semantics {
                 contentDescription = listOf(item.title, item.subtitle, item.note)
                     .filter(String::isNotBlank)
@@ -569,7 +570,7 @@ private fun PodcastEpisodeRow(episode: Music, onClick: () -> Unit, onLongPress: 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongPress)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .semantics { contentDescription = "${episode.title}, ${episode.subtitle}"; role = Role.Button },
         shape = MeloLayout.CardShape,
         color = `in`.melo.presentation.components.pageCardColor(MaterialTheme.colorScheme.surfaceContainer),

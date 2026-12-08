@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
@@ -74,6 +75,8 @@ fun SmartImage(
     val clippedModifier = modifier.clip(shape)
     val reducedMotion = `in`.melo.presentation.utils.rememberReducedMotion()
     val effectiveCrossfade = if (reducedMotion) 0 else crossfadeDurationMillis.coerceAtMost(180)
+    // A cover that failed while the network was down is asked for again when it returns.
+    val online by `in`.melo.data.NetworkMonitor.online.collectAsState()
     val requestTargetSize = remember(targetSize) {
         safeAlbumArtTargetSize(targetSize)
     }
@@ -109,7 +112,8 @@ fun SmartImage(
         useDiskCache,
         useMemoryCache,
         allowHardware,
-        requestTargetSize
+        requestTargetSize,
+        online
     ) {
         if (model is ImageRequest) {
             model.newBuilder(context)
@@ -124,6 +128,7 @@ fun SmartImage(
                 .memoryCachePolicy(if (useMemoryCache) CachePolicy.ENABLED else CachePolicy.DISABLED)
                 .allowHardware(allowHardware)
                 .size(requestTargetSize)
+                .setParameter("online", online, memoryCacheKey = null)
                 .build()
         }
     }

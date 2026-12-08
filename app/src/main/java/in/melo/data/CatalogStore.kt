@@ -164,6 +164,7 @@ internal fun encodeDetail(detail: CatalogDetail): String = JSONObject()
 
 private fun encodeArtistProfile(profile: ArtistProfile): JSONObject = JSONObject()
     .put("monthlyListeners", profile.monthlyListeners ?: JSONObject.NULL)
+    .put("subscribers", profile.subscribers ?: JSONObject.NULL)
     .put("worldRank", profile.worldRank ?: JSONObject.NULL)
     .put("playCounts", JSONObject(profile.playCounts as Map<*, *>))
     .put("popularReleases", JSONArray(profile.popularReleases))
@@ -180,6 +181,7 @@ private fun decodeArtistProfile(json: JSONObject): ArtistProfile {
     val counts = json.optJSONObject("playCounts")
     return ArtistProfile(
         monthlyListeners = if (json.isNull("monthlyListeners")) null else json.optLong("monthlyListeners"),
+        subscribers = if (json.isNull("subscribers")) null else json.optLong("subscribers"),
         worldRank = if (json.isNull("worldRank")) null else json.optInt("worldRank"),
         playCounts = counts?.keys()?.asSequence()?.associateWith { counts.getLong(it) }.orEmpty(),
         popularReleases = ids("popularReleases"), albums = ids("albums"), singles = ids("singles"),

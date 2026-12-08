@@ -30,13 +30,25 @@ object TrackMatcher {
     /** Blocking: searches the songs and the videos shelves, then keeps the best scored candidate. */
     fun resolve(query: MatchQuery): String? {
         known(query.key)?.let { return it }
-        val text = "${query.title.searchTitle()} ${primaryArtist(query.artists)}".trim()
+        val title = query.title.searchTitle()
+        val artist = primaryArtist(query.artists)
         var failure: Throwable? = null
-        val songs = runCatching { YouTubeMusic.searchSongs(text) }.onFailure { failure = it }.getOrDefault(emptyList())
-        val best = bestMatch(query, songs, emptyList())
-        val chosen = if (best != null && best.second >= CONFIDENT) best else {
-            val videos = runCatching { YouTubeMusic.searchVideos(text) }.onFailure { failure = failure ?: it }.getOrDefault(emptyList())
-            bestMatch(query, songs, videos)
+        fun songs(text: String) = runCatching { YouTubeMusic.searchSongs(text) }
+            .onFailure { failure = failure ?: it }.getOrDefault(emptyList())
+        fun videos(text: String) = runCatching { YouTubeMusic.searchVideos(text) }
+            .onFailure { failure = failure ?: it }.getOrDefault(emptyList())
+
+        val text = "$title $artist".trim()
+        val found = songs(text)
+        var chosen = bestMatch(query, found, emptyList()).takeIf { it != null && it.second >= CONFIDENT }
+        if (chosen == null) chosen = bestMatch(query, found, videos(text))
+        // An artist credit can be wrong — a featured name in front, a translated name, a remix
+        // credit — while the title still names the recording. Ask for it on its own before
+        // deciding the track is missing, so an imperfect credit does not skip a playable song.
+        if (chosen == null && artist.isNotBlank()) {
+            val titleHits = songs(title)
+            chosen = bestMatch(query, titleHits, emptyList()).takeIf { it != null && it.second >= CONFIDENT }
+                ?: bestMatch(query, titleHits, videos(title))
         }
         // A search that never got an answer is a connection problem, not proof the song is missing:
         // reported as "not found", the player would skip it for good instead of trying again.
@@ -87,7 +99,7 @@ object TrackMatcher {
     }
 
     internal fun artistSimilarity(wanted: String, found: String, foundTitle: String): Double {
-        val names = wanted.split(",", "&", " feat.", " ft.", " x ").map { normalize(it) }.filter(String::isNotEmpty)
+        val names = `in`.melo.data.ArtistCredits.candidates(wanted).map { normalize(it) }.filter(String::isNotEmpty)
         if (names.isEmpty()) return 0.5
         val channel = normalize(found.replace(CHANNEL_NOISE, " "))
         val haystack = "$channel ${normalize(foundTitle)}"
@@ -122,7 +134,7 @@ object TrackMatcher {
         .trim().ifEmpty { this }
 
     private fun String.searchTitle(): String = coreTitle()
-    private fun primaryArtist(artists: String): String = artists.split(",").firstOrNull()?.trim().orEmpty()
+    private fun primaryArtist(artists: String): String = `in`.melo.data.ArtistCredits.primary(artists)
 
     private fun String.containsWord(word: String): Boolean =
         word.isNotEmpty() && (" $this ").contains(" $word ")

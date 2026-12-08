@@ -150,6 +150,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(
+                    `in`.melo.sharedui.theme.LocalSurfaceStyle provides when (`in`.melo.ui.glass.MeloSurfaceStyle.of(settings.surfaceStyle)) {
+                        `in`.melo.ui.glass.MeloSurfaceStyle.GLASS -> `in`.melo.sharedui.theme.SurfaceStyle.LiquidGlass
+                        `in`.melo.ui.glass.MeloSurfaceStyle.FROST -> `in`.melo.sharedui.theme.SurfaceStyle.Frost
+                        `in`.melo.ui.glass.MeloSurfaceStyle.SOLID -> `in`.melo.sharedui.theme.SurfaceStyle.Solid
+                    },
                     LocalShowScrollbar provides settings.showScrollbar, LocalTrackQuality provides quality,
                     `in`.melo.presentation.components.LocalCompactLists provides settings.compactLists,
                     `in`.melo.presentation.components.LocalSourceBadges provides settings.showSourceBadges,

@@ -8,7 +8,9 @@
  */
 package `in`.melo.presentation.screens
 
-import `in`.melo.presentation.components.meloPress
+import `in`.melo.data.youtube.matchingKey
+import `in`.melo.sharedui.components.longPressMenuClickable
+import `in`.melo.presentation.components.homePress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import `in`.melo.data.TourTarget
 import `in`.melo.presentation.components.onboarding.tourAnchor
@@ -70,6 +72,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -126,6 +130,7 @@ import `in`.melo.presentation.components.ListeningStatusCard
 import `in`.melo.presentation.components.ListeningShelfPlaceholder
 import `in`.melo.presentation.components.ListeningHomeHeader
 import `in`.melo.presentation.components.HomeGradientTopBar
+import `in`.melo.presentation.components.fadeUnderBar
 import `in`.melo.presentation.components.MiniPlayerHeight
 import `in`.melo.presentation.components.MusicOptionsHost
 import `in`.melo.presentation.components.SmartImage
@@ -249,9 +254,9 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             .flatMap(YouTubeHomeShelf::items).mapTo(HashSet(), Music::id)
     }
     // Melo's own stations, dealt with YouTube's mixes; kept by id to open them as stations.
+    // Moods stay on the For You row, where they have their own cards: on a dial they'd be a blank tile.
     val stationPicks = remember(homeRecommendations.picks) {
         homeRecommendations.picks.filter { it.type in setOf(
-            HomeRecommendationType.MOOD,
             HomeRecommendationType.PERSONAL_STATION,
             HomeRecommendationType.NEW_RELEASE_MIX,
             HomeRecommendationType.DISCOVERY_STATION,
@@ -322,6 +327,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             .filterNot { settings.homeArtistDialEnabled && it.kind == MusicKind.Artist }
             .filterNot { it.id in hiddenFromDial }
             .distinctBy(Music::id)
+            .distinctBy(::dialSameness)
             .toList()
     }
     // A deal keeps more than the dial shows, so a tile taken off it is replaced from the round's
@@ -360,6 +366,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             val fill = if (dialPins.size + picks.size < SPEED_DIAL_SIZE) livePicks.filterNot { item -> pins.any { it.id == item.id } } else emptyList()
             (dialPins + picks + fill)
                 .distinctBy(Music::id)
+                .distinctBy(::dialSameness)
                 .take(maxOf(SPEED_DIAL_SIZE, dialPins.size))
                 .map { HomeSpeedDialEntry(it, isNewRelease = it.id in newReleaseIds) }
         }
@@ -403,7 +410,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     val dealtMixes = HomeDialRounds.mixes
     // A mix taken off the round's dial leaves its place to the next mix at hand.
     val roundMixEntries = (dealtMixes?.items ?: savedMixes?.second?.takeIf { it.isNotEmpty() })
-        ?.let { dealt -> (dealt.filterNot { it.id in hiddenFromDial }.map(::mixEntry) + mixEntries).distinctBy { it.item.id }.take(MixesDial.SIZE) }
+        ?.let { dealt -> (dealt.filterNot { it.id in hiddenFromDial || isMoodPick(it) }.map(::mixEntry) + mixEntries).distinctBy { it.item.id }.take(MixesDial.SIZE) }
         ?: mixEntries
     var displayedMixEntries by remember(model) { mutableStateOf(roundMixEntries) }
     val hasLuckyPick = settings.homeLuckyTileEnabled && (
@@ -544,8 +551,11 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
         optionsFromDial = false
         optionsFor = it
     }
+    // A held dial tile lifts into its menu; anything else opens the sheet.
+    var optionsHeld by remember { mutableStateOf<`in`.melo.sharedui.components.HeldItem?>(null) }
     val showDialOptions: (Music) -> Unit = {
         optionsFromDial = true
+        optionsHeld = `in`.melo.sharedui.components.LongPressOrigin.consume()
         optionsFor = it
     }
     val openLibrary: () -> Unit = { navController.navigateToTopLevelSafely(Screen.Library.route) }
@@ -722,9 +732,10 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                 LazyColumn(
                     state = listState,
                     flingBehavior = if (homeSpeedDialVisible && !`in`.melo.presentation.utils.LocalReducedMotion.current) dialFling else evenFling,
-                    modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
+                    // The list runs up under the bar and fades out there, so no hard edge shows beneath the logo.
+                    modifier = Modifier.fillMaxSize().fadeUnderBar(innerPadding.calculateTopPadding()),
                     contentPadding = PaddingValues(
-                        top = 0.dp,
+                        top = innerPadding.calculateTopPadding(),
                         bottom = paddingValues.calculateBottomPadding() + 38.dp + MiniPlayerHeight
                     ),
                     verticalArrangement = Arrangement.spacedBy(MeloLayout.SectionGap)
@@ -1150,7 +1161,8 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     MusicOptionsHost(
         ui, navController, optionsFor,
         onRemoveFromDial = optionsFor?.takeIf { optionsFromDial }?.let { item -> { model.removeFromDial(item) } },
-    ) { optionsFor = null }
+        held = optionsHeld.takeIf { optionsFromDial },
+    ) { optionsFor = null; optionsHeld = null }
 }
 
 @Composable
@@ -1254,10 +1266,10 @@ private fun PinnedPill(
     Box(
         modifier = modifier
             .height(PinPillHeight)
-            .meloPress(press)
+            .homePress(press)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongClick, interactionSource = press)
             .clip(shape)
             .background(container)
-            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(start = artPadding, end = 12.dp),
@@ -1316,7 +1328,7 @@ private fun LikedSongsCard(
             .fillMaxWidth()
             .padding(horizontal = MeloLayout.PageGutter)
             .clip(shape)
-            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+            .longPressMenuClickable(onClick = onOpen, onLongClick = onLongPress),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = shape,
@@ -1428,3 +1440,19 @@ private const val SAVED_MIXES_DIAL = "mixes"
 
 /** Which page of Home the large title names. */
 private enum class HomeTitlePage { HOME, ARTISTS, FOR_YOU }
+
+/**
+ * What makes two dial tiles the same release: a song and its single, or one song under two
+ * addresses, share a title and an artist, so the dial shows it once. Other kinds keep their id.
+ */
+private fun dialSameness(item: Music): String =
+    if (item.kind == MusicKind.Track || item.kind == MusicKind.Album) {
+        val artist = `in`.melo.data.artistCreditOf(item.subtitle.split("·"))
+        val title = item.title.matchingKey()
+        if (title.isEmpty()) item.id else "release|" + title + "|" + artist.matchingKey()
+    } else {
+        item.id
+    }
+
+/** A mood of Melo's own, which a dial saved by an earlier version may still hold. */
+private fun isMoodPick(item: Music): Boolean = item.id.startsWith("melo:home-mood:")

@@ -7,8 +7,6 @@
     <dimen name="widget_band_padding">8dp</dimen>
     <dimen name="widget_button_compact">40dp</dimen>
     <dimen name="widget_button_wide">44dp</dimen>
-    <dimen name="widget_glyph_compact">22dp</dimen>
-    <dimen name="widget_glyph_wide">24dp</dimen>
     <!-- The 4×1 capsule. -->
     <dimen name="widget_pill_height">78dp</dimen>
     <dimen name="widget_pill_art">64dp</dimen>

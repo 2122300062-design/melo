@@ -8,6 +8,9 @@
  */
 package `in`.melo.presentation.screens
 
+import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +25,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -57,7 +70,8 @@ internal fun ScrobblingSettings(model: MeloModel, navController: NavHostControll
     val store = remember { ScrobbleAccounts.get(context) }
     val accounts by store.accounts.collectAsStateWithLifecycle()
     val settings by model.ui.settings.collectAsStateWithLifecycle()
-    var signingIn by remember { mutableStateOf<ScrobbleService?>(null) }
+    // Saveable, so the dialog is still open when the user comes back from approving Melo in the browser.
+    var signingIn by rememberSaveable { mutableStateOf<ScrobbleService?>(null) }
     var disconnecting by remember { mutableStateOf<ScrobbleService?>(null) }
     val pending = remember(accounts) { ScrobbleRetry.pendingCount() }
 
@@ -159,126 +173,280 @@ internal fun ScrobblingSettings(model: MeloModel, navController: NavHostControll
 }
 
 /**
- * Signs in to one service. Last.fm-protocol services take a username and password, exchanged for
- * a session key at once; the password is never stored. ListenBrainz takes the user's token.
+ * Signs in to one service. Last.fm and Libre.fm sign in on the web: Melo asks for a request token,
+ * the user taps Allow on the service's site, and on coming back Melo trades the token for a session
+ * key. ListenBrainz takes the user's token, read from the clipboard after a trip to its settings.
+ * Typing a username and password (never stored) or a token stays available as a fallback.
  */
 @Composable
 private fun SignInDialog(service: ScrobbleService, onDismiss: () -> Unit, onSignedIn: (ScrobbleAccount) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var username by remember { mutableStateOf("") }
+    val windowInfo = LocalWindowInfo.current
+    var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var apiKey by remember { mutableStateOf("") }
+    var token by rememberSaveable { mutableStateOf("") }
+    var apiKey by rememberSaveable { mutableStateOf("") }
     var apiSecret by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val needsKey = service.usesLastFmProtocol && service.builtInCredentials() == null
-    var showKey by remember { mutableStateOf(needsKey) }
+    var showKey by rememberSaveable { mutableStateOf(needsKey) }
+    val onWeb = service.signsInOnWeb
+    // The other ways to sign in start folded away when there is a one-tap way.
+    var showOtherWays by rememberSaveable { mutableStateOf(!onWeb) }
+    // The request token waiting for the user's approval, and whether the user was sent off to approve it.
+    var pendingToken by rememberSaveable { mutableStateOf<String?>(null) }
+    var awaitingApproval by rememberSaveable { mutableStateOf(false) }
+    // Set while the user is away fetching a ListenBrainz token; the last one tried, so it is not retried.
+    var awaitingClipboard by rememberSaveable { mutableStateOf(false) }
+    var triedToken by rememberSaveable { mutableStateOf<String?>(null) }
     val genericError = stringResource(R.string.scrobbling_sign_in_failed)
     val noKeyError = stringResource(R.string.scrobbling_key_required)
     val wrongLogin = stringResource(R.string.scrobbling_wrong_login)
+    val notApproved = stringResource(R.string.scrobbling_web_not_approved, service.label)
+    val expired = stringResource(R.string.scrobbling_web_expired)
+    val noBrowser = stringResource(R.string.scrobbling_no_browser)
+
+    fun open(url: String): Boolean = try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        true
+    } catch (_: ActivityNotFoundException) {
+        error = noBrowser
+        false
+    }
+
+    /** Asks for a request token and opens the page where the user approves it. */
+    fun startWebSignIn() {
+        if (checking) return
+        val client = service.lastFm() ?: run { error = noKeyError; return }
+        checking = true
+        error = null
+        scope.launch {
+            client.getToken().onSuccess { requested ->
+                pendingToken = requested
+                awaitingApproval = open(client.authUrl(requested))
+            }.onFailure { failure -> error = failure.message?.takeIf { it.isNotBlank() } ?: genericError }
+            checking = false
+        }
+    }
+
+    /**
+     * Trades the approved token for a session. The user may come back a moment before the service
+     * has recorded the tap on Allow, so a not-yet-approved token is tried [retries] more times.
+     */
+    fun finishWebSignIn(retries: Int) {
+        val requested = pendingToken ?: return
+        if (checking) return
+        val client = service.lastFm() ?: run { error = noKeyError; return }
+        checking = true
+        error = null
+        scope.launch {
+            var attempt = 0
+            while (true) {
+                val result = client.getSession(requested)
+                val failure = result.exceptionOrNull()
+                if (failure == null) {
+                    val session = result.getOrThrow().session
+                    pendingToken = null
+                    awaitingApproval = false
+                    onSignedIn(ScrobbleAccount(service, session.name, session.key))
+                    break
+                }
+                val code = (failure as? LastFm.LastFmException)?.code
+                if (code == LastFm.TOKEN_NOT_AUTHORIZED && attempt < retries) {
+                    attempt++
+                    delay(1_500)
+                    continue
+                }
+                error = when (code) {
+                    LastFm.TOKEN_NOT_AUTHORIZED -> notApproved
+                    LastFm.TOKEN_EXPIRED, 4 -> {
+                        pendingToken = null
+                        awaitingApproval = false
+                        expired
+                    }
+                    null -> genericError
+                    else -> failure.message?.takeIf { it.isNotBlank() } ?: genericError
+                }
+                break
+            }
+            checking = false
+        }
+    }
+
+    fun signInWithToken(value: String) {
+        val candidate = value.trim()
+        if (candidate.isEmpty() || checking) return
+        checking = true
+        error = null
+        scope.launch {
+            ListenBrainz.validate(candidate).onSuccess { name ->
+                onSignedIn(ScrobbleAccount(service, name, candidate))
+            }.onFailure { failure -> error = failure.message?.takeIf { it.isNotBlank() } ?: genericError }
+            checking = false
+        }
+    }
+
+    fun signInWithPassword() {
+        if (checking) return
+        val client = service.lastFm(apiKey, apiSecret) ?: run { error = noKeyError; return }
+        checking = true
+        error = null
+        scope.launch {
+            client.getMobileSession(username.trim(), password, asAuthToken = service == ScrobbleService.LIBREFM).onSuccess { auth ->
+                password = ""
+                onSignedIn(ScrobbleAccount(service, auth.session.name, auth.session.key, apiKey = apiKey.trim(), apiSecret = apiSecret.trim()))
+            }.onFailure { failure ->
+                val code = (failure as? LastFm.LastFmException)?.code
+                error = when (code) {
+                    4 -> wrongLogin
+                    10, 26 -> noKeyError
+                    null -> genericError
+                    else -> failure.message?.takeIf { it.isNotBlank() } ?: genericError
+                }
+            }
+            checking = false
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (awaitingApproval && pendingToken != null) {
+            finishWebSignIn(retries = 3)
+        } else if (awaitingClipboard) {
+            awaitingClipboard = false
+            scope.launch {
+                // Android lets an app read the clipboard only once one of its windows has focus.
+                withTimeoutOrNull(2_000) { snapshotFlow { windowInfo.isWindowFocused }.first { it } }
+                val found = context.clipboardToken() ?: return@launch
+                if (found == triedToken) return@launch
+                triedToken = found
+                token = found
+                signInWithToken(found)
+            }
+        }
+    }
 
     MeloAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scrobbling_sign_in_title, service.label)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
-                if (service.signsInWithPassword) {
-                    MeloTextField(
-                        value = username, onValueChange = { username = it; error = null },
-                        label = { Text(stringResource(R.string.scrobbling_username)) },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                if (onWeb && !showOtherWays) {
+                    Text(
+                        if (pendingToken == null) stringResource(R.string.scrobbling_web_message, service.label)
+                        else stringResource(R.string.scrobbling_web_waiting, service.label),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    MeloTextField(
-                        value = password, onValueChange = { password = it; error = null },
-                        label = { Text(stringResource(R.string.scrobbling_password)) },
-                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (showKey) {
-                        Text(
-                            stringResource(if (needsKey) R.string.scrobbling_key_needed else R.string.scrobbling_key_optional, service.label),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        MeloTextField(
-                            value = apiKey, onValueChange = { apiKey = it; error = null },
-                            label = { Text(stringResource(R.string.scrobbling_api_key)) },
-                            singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        )
-                        MeloTextField(
-                            value = apiSecret, onValueChange = { apiSecret = it; error = null },
-                            label = { Text(stringResource(R.string.scrobbling_api_secret)) },
-                            singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        service.apiKeyUrl?.let { url ->
-                            MeloButton(
-                                text = stringResource(R.string.scrobbling_get_key),
-                                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
-                                size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
-                            )
-                        }
-                    } else {
+                    if (pendingToken != null) {
                         MeloButton(
-                            text = stringResource(R.string.scrobbling_use_own_key),
-                            onClick = { showKey = true },
+                            text = stringResource(R.string.scrobbling_web_open_again, service.label),
+                            onClick = {
+                                val requested = pendingToken
+                                val client = service.lastFm()
+                                if (requested != null && client != null) awaitingApproval = open(client.authUrl(requested))
+                            },
+                            enabled = !checking,
                             size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
                         )
                     }
+                }
+                if (service.signsInWithPassword) {
+                    if (onWeb) {
+                        MeloButton(
+                            text = stringResource(if (showOtherWays) R.string.scrobbling_other_ways_hide else R.string.scrobbling_other_ways),
+                            onClick = { showOtherWays = !showOtherWays; error = null },
+                            size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
+                        )
+                    }
+                    if (showOtherWays) {
+                        MeloTextField(
+                            value = username, onValueChange = { username = it; error = null },
+                            label = { Text(stringResource(R.string.scrobbling_username)) },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        )
+                        MeloTextField(
+                            value = password, onValueChange = { password = it; error = null },
+                            label = { Text(stringResource(R.string.scrobbling_password)) },
+                            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (showKey) {
+                            Text(
+                                stringResource(if (needsKey) R.string.scrobbling_key_needed else R.string.scrobbling_key_optional, service.label),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            MeloTextField(
+                                value = apiKey, onValueChange = { apiKey = it; error = null },
+                                label = { Text(stringResource(R.string.scrobbling_api_key)) },
+                                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            )
+                            MeloTextField(
+                                value = apiSecret, onValueChange = { apiSecret = it; error = null },
+                                label = { Text(stringResource(R.string.scrobbling_api_secret)) },
+                                singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            service.apiKeyUrl?.let { url ->
+                                MeloButton(
+                                    text = stringResource(R.string.scrobbling_get_key),
+                                    onClick = { open(url) },
+                                    size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
+                                )
+                            }
+                        } else {
+                            MeloButton(
+                                text = stringResource(R.string.scrobbling_use_own_key),
+                                onClick = { showKey = true },
+                                size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
+                            )
+                        }
+                    }
                 } else {
-                    Text(stringResource(R.string.scrobbling_token_message), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.scrobbling_token_message_auto), style = MaterialTheme.typography.bodyMedium)
+                    MeloButton(
+                        text = stringResource(R.string.scrobbling_get_token),
+                        onClick = { error = null; awaitingClipboard = open(LISTENBRAINZ_SETTINGS_URL) },
+                        enabled = !checking,
+                        size = MeloButtonSize.Medium, style = MeloButtonStyle.Tonal,
+                    )
                     MeloTextField(
-                        value = password, onValueChange = { password = it; error = null },
+                        value = token, onValueChange = { token = it; error = null },
                         label = { Text(stringResource(R.string.scrobbling_token)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    MeloButton(
-                        text = stringResource(R.string.scrobbling_get_token),
-                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://listenbrainz.org/settings/"))) },
-                        size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
-                    )
                 }
                 MeloButton(
                     text = stringResource(R.string.scrobbling_create_account),
-                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(service.signUpUrl))) },
+                    onClick = { open(service.signUpUrl) },
                     size = MeloButtonSize.Medium, style = MeloButtonStyle.Text,
                 )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
             }
         },
         confirmButton = {
+            val webMode = onWeb && !showOtherWays
+            val label = when {
+                checking && webMode && pendingToken != null -> stringResource(R.string.scrobbling_web_checking)
+                checking -> stringResource(R.string.scrobbling_signing_in)
+                webMode && pendingToken != null -> stringResource(R.string.scrobbling_web_finish)
+                webMode -> stringResource(R.string.scrobbling_web_connect, service.label)
+                else -> stringResource(R.string.scrobbling_sign_in)
+            }
             MeloButton(
-                text = stringResource(if (checking) R.string.scrobbling_signing_in else R.string.scrobbling_sign_in),
+                text = label,
                 enabled = !checking,
                 onClick = {
-                    if (checking) return@MeloButton
-                    checking = true
-                    scope.launch {
-                        if (service.signsInWithPassword) {
-                            val client = service.lastFm(apiKey, apiSecret)
-                            if (client == null) {
-                                error = noKeyError
-                            } else client.getMobileSession(username.trim(), password, asAuthToken = service == ScrobbleService.LIBREFM).onSuccess { auth ->
-                                password = ""
-                                onSignedIn(ScrobbleAccount(service, auth.session.name, auth.session.key, apiKey = apiKey.trim(), apiSecret = apiSecret.trim()))
-                            }.onFailure { failure ->
-                                val code = (failure as? LastFm.LastFmException)?.code
-                                error = when (code) {
-                                    4 -> wrongLogin
-                                    10, 26 -> noKeyError
-                                    null -> genericError
-                                    else -> failure.message?.takeIf { it.isNotBlank() } ?: genericError
-                                }
-                            }
-                        } else {
-                            val token = password.trim()
-                            ListenBrainz.validate(token).onSuccess { name ->
-                                onSignedIn(ScrobbleAccount(service, name, token))
-                            }.onFailure { failure -> error = failure.message?.takeIf { it.isNotBlank() } ?: genericError }
-                        }
-                        checking = false
+                    when {
+                        webMode && pendingToken != null -> finishWebSignIn(retries = 0)
+                        webMode -> startWebSignIn()
+                        service.signsInWithPassword -> signInWithPassword()
+                        else -> signInWithToken(token)
                     }
                 },
                 size = MeloButtonSize.Medium,
@@ -292,3 +460,16 @@ private fun SignInDialog(service: ScrobbleService, onDismiss: () -> Unit, onSign
         },
     )
 }
+
+private const val LISTENBRAINZ_SETTINGS_URL = "https://listenbrainz.org/settings/"
+
+/** ListenBrainz user tokens are UUIDs. */
+private val LISTENBRAINZ_TOKEN = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+/** A ListenBrainz user token on the clipboard, or null. */
+private fun Context.clipboardToken(): String? = runCatching {
+    val clip = getSystemService(ClipboardManager::class.java)?.primaryClip ?: return@runCatching null
+    (0 until clip.itemCount).firstNotNullOfOrNull { index ->
+        clip.getItemAt(index).coerceToText(this)?.let { LISTENBRAINZ_TOKEN.find(it)?.value }
+    }
+}.getOrNull()

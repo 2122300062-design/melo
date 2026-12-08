@@ -13,6 +13,7 @@
  */
 package `in`.melo.ui.glass
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -103,9 +104,46 @@ internal fun frostedOnTint(dark: Boolean, density: Float): Color =
 internal fun frostedRim(dark: Boolean): Color =
     if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.55f)
 
-/** The frosted film on any shape: a see-through [tint], a sheen across the top, a light rim. */
-internal fun Modifier.frostedGlassFill(tint: Color, shape: Shape, dark: Boolean): Modifier =
-    clip(shape).background(tint, shape).background(TRACK_SHEEN, shape).border(EDGE, frostedRim(dark), shape)
+/**
+ * How the controls' film is drawn in the App style. Glass: a see-through tint with a sheen across
+ * the top and a light rim, and a milky thumb. Frost: the tint on a matte veil with a hairline, no
+ * sheen. Solid: the tint on an opaque ground with a hairline, and a white thumb.
+ */
+internal class ControlFilm(private val style: MeloSurfaceStyle, private val dark: Boolean) {
+    private val glass = style == MeloSurfaceStyle.GLASS
+
+    /** A track's [tint] (an off switch, an empty slider) in this style. */
+    fun track(tint: Color): Color = when (style) {
+        MeloSurfaceStyle.GLASS -> tint
+        MeloSurfaceStyle.FROST -> tint.compositeOver(frostControlVeil(dark))
+        MeloSurfaceStyle.SOLID -> tint.compositeOver(solidControlGround(dark))
+    }
+
+    /** A coloured fill (an on switch) in this style: Solid paints it whole. */
+    fun accent(color: Color): Color = when (style) {
+        MeloSurfaceStyle.GLASS -> color
+        MeloSurfaceStyle.FROST -> color.compositeOver(frostControlVeil(dark))
+        MeloSurfaceStyle.SOLID -> color.copy(alpha = 1f)
+    }
+
+    val trackSheen: Brush? = if (glass) TRACK_SHEEN else null
+    val trackRim: Color = if (glass) frostedRim(dark) else surfaceEdgeColor(dark)
+
+    /** The thumb at [alpha]; Solid's is opaque. */
+    fun thumb(alpha: Float): Color = if (style == MeloSurfaceStyle.SOLID) Color.White else Color.White.copy(alpha = alpha)
+    val thumbSheen: Brush? = if (glass) THUMB_SHEEN else null
+    val thumbRim: Color = if (glass) THUMB_RIM else Color.Black.copy(alpha = 0.10f)
+}
+
+@Composable
+@ReadOnlyComposable
+internal fun controlFilm(dark: Boolean): ControlFilm = ControlFilm(controlSurfaceStyle(), dark)
+
+/** A control's track on any shape, as [film] draws it: [tint], the sheen where the style has one, the rim. */
+internal fun Modifier.frostedGlassFill(tint: Color, shape: Shape, film: ControlFilm): Modifier =
+    clip(shape).background(film.track(tint), shape)
+        .then(film.trackSheen?.let { Modifier.background(it, shape) } ?: Modifier)
+        .border(EDGE, film.trackRim, shape)
 
 /** How milky a thumb is at rest. */
 internal fun thumbAlpha(dark: Boolean): Float = if (dark) 0.84f else 0.9f
@@ -154,6 +192,7 @@ fun MeloSwitch(
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val density = frostedDensity()
+    val film = controlFilm(dark)
 
     val position by animateFloatAsState(
         if (checked) 1f else 0f, spring(dampingRatio = 0.78f, stiffness = 700f), label = "switchThumb",
@@ -165,10 +204,10 @@ fun MeloSwitch(
         if (pressed) 0.55f else 1f, spring(dampingRatio = 0.8f, stiffness = 900f), label = "switchClarity",
     )
     val track by animateColorAsState(
-        if (checked) frostedOnTint(dark, density) else frostedTrackTint(dark, density), label = "switchTrack",
+        if (checked) film.accent(frostedOnTint(dark, density)) else film.track(frostedTrackTint(dark, density)), label = "switchTrack",
     )
-    val rim = frostedRim(dark)
-    val thumbFill = Color.White.copy(alpha = thumbAlpha(dark) * clarity)
+    val rim = film.trackRim
+    val thumbFill = film.thumb(thumbAlpha(dark) * clarity)
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
 
     val haptics = LocalHapticFeedback.current
@@ -198,7 +237,7 @@ fun MeloSwitch(
             .drawBehind {
                 val radius = CornerRadius(size.height / 2f)
                 drawRoundRect(color = track, cornerRadius = radius)
-                drawRoundRect(brush = TRACK_SHEEN, cornerRadius = radius)
+                film.trackSheen?.let { drawRoundRect(brush = it, cornerRadius = radius) }
             }
             .border(EDGE, rim, CircleShape),
         contentAlignment = Alignment.CenterStart,
@@ -218,9 +257,9 @@ fun MeloSwitch(
                 .drawBehind {
                     val radius = CornerRadius(size.height / 2f)
                     drawRoundRect(color = thumbFill, cornerRadius = radius)
-                    drawRoundRect(brush = THUMB_SHEEN, cornerRadius = radius)
+                    film.thumbSheen?.let { drawRoundRect(brush = it, cornerRadius = radius) }
                 }
-                .border(EDGE, THUMB_RIM, CircleShape),
+                .border(EDGE, film.thumbRim, CircleShape),
         )
     }
 }
@@ -268,8 +307,9 @@ fun MeloSlider(
     val clarity by animateFloatAsState(
         if (held) 0.6f else 1f, spring(dampingRatio = 0.8f, stiffness = 900f), label = "sliderClarity",
     )
-    val emptyTint = frostedTrackTint(dark, density)
-    val rim = frostedRim(dark)
+    val film = controlFilm(dark)
+    val emptyTint = film.track(frostedTrackTint(dark, density))
+    val rim = film.trackRim
     val fill = if (enabled) activeColor else activeColor.copy(alpha = 0.38f)
 
     // A tick at each step the value crosses, as a detent would give.
@@ -310,18 +350,18 @@ fun MeloSlider(
                     .shadow(2.dp, CircleShape, clip = false)
                     .drawBehind {
                         val radius = CornerRadius(size.height / 2f)
-                        drawRoundRect(Color.White.copy(alpha = thumbAlpha(dark) * clarity), cornerRadius = radius)
-                        drawRoundRect(brush = THUMB_SHEEN, cornerRadius = radius)
+                        drawRoundRect(film.thumb(thumbAlpha(dark) * clarity), cornerRadius = radius)
+                        film.thumbSheen?.let { drawRoundRect(brush = it, cornerRadius = radius) }
                     }
-                    .border(EDGE, THUMB_RIM, CircleShape),
+                    .border(EDGE, film.thumbRim, CircleShape),
             )
         },
-        track = { _: SliderState -> ThinTrack({ fraction }, fill, emptyTint, rim) },
+        track = { _: SliderState -> ThinTrack({ fraction }, fill, emptyTint, rim, film.trackSheen) },
     )
 }
 
 @Composable
-private fun ThinTrack(fraction: () -> Float, fill: Color, empty: Color, rim: Color) {
+private fun ThinTrack(fraction: () -> Float, fill: Color, empty: Color, rim: Color, sheen: Brush?) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -339,7 +379,7 @@ private fun ThinTrack(fraction: () -> Float, fill: Color, empty: Color, rim: Col
                         cornerRadius = radius,
                     )
                 }
-                drawRoundRect(brush = TRACK_SHEEN, cornerRadius = radius)
+                sheen?.let { drawRoundRect(brush = it, cornerRadius = radius) }
             }
             .border(EDGE, rim, CircleShape),
     )

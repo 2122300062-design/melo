@@ -134,7 +134,7 @@ object ConversionMatching {
 
     private fun mentionsArtist(text: String, artists: String): Boolean {
         val haystack = " ${TrackMatcher.normalize(text)} "
-        return artists.split(",", "&", " x ", " feat.", " ft.").map(TrackMatcher::normalize).filter(String::isNotEmpty)
+        return `in`.melo.data.ArtistCredits.candidates(artists).map(TrackMatcher::normalize).filter(String::isNotEmpty)
             .any { haystack.contains(" $it ") }
     }
 
@@ -148,7 +148,7 @@ object ConversionMatching {
     /** "Title Artist", without featuring and version suffixes. */
     fun searchText(track: Music): String {
         val title = with(TrackMatcher) { songTitle(track).coreTitle() }
-        val artist = track.subtitle.split(",", "&", " feat.", " ft.").firstOrNull()?.trim().orEmpty()
+        val artist = `in`.melo.data.ArtistCredits.primary(track.subtitle)
         return "$title $artist".trim()
     }
 

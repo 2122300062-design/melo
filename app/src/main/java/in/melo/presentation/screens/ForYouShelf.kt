@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.ui.glass.MeloAlertDialog
 import `in`.melo.ui.theme.artworkOutline
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -192,10 +193,10 @@ private fun ForYouPlaylistCard(
         modifier = modifier
             .homePress(interactions)
             .aspectRatio(TOP_PICK_RATIO)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = interactions)
             .clip(TOP_PICK_SHAPE)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .artworkOutline(TOP_PICK_SHAPE)
-            .combinedClickable(role = Role.Button, interactionSource = interactions, indication = null, onClick = onClick, onLongClick = onLongPress),
+            .artworkOutline(TOP_PICK_SHAPE),
     ) {
         SmartImage(
             model = artworkUrls.firstOrNull() ?: item.imageUrl,
@@ -374,7 +375,7 @@ internal fun HomeMoodPickerDialog(onDismiss: () -> Unit, onMoodClick: (HomeMood)
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_close_moods)) }
+            `in`.melo.presentation.components.MeloButton(text = stringResource(R.string.home_close_moods), onClick = onDismiss)
         },
     )
 }

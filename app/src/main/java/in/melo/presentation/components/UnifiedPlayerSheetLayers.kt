@@ -134,6 +134,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                         derivedStateOf { playerContentExpansionFraction.value < 0.01f }
                     }
                     val miniSettings by playerViewModel.settings.collectAsStateWithLifecycle()
+                    `in`.melo.sharedui.theme.PageChromeTheme {
                     MiniPlayerContentInternal(
                         song = currentSongNonNull,
                         coverMix = miniSettings.albumCoverMix,
@@ -147,6 +148,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                         canScroll = isMiniPlayerVisible && infrequentPlayerState.isPlaying,
                         modifier = Modifier.fillMaxSize()
                     )
+                    }
                 }
             }
         }

@@ -81,7 +81,16 @@ class GitHubReleaseTest {
         assertNull(parse(release(asset("Melo-TV-v1.3.0.apk")).toString())!!.apk)
     }
 
-    private fun parse(json: String, tv: Boolean = false) = GitHubRelease.parse(json, "aarush-io/Melo", tv)
+    @Test fun islandAppTakesOnlyItsOwnApk() {
+        val all = release(asset("Melo-v1.3.0.apk"), asset("Melo-TV-v1.3.0.apk"), asset("Melo-Island-v1.3.0.apk")).toString()
+        assertEquals("Melo-v1.3.0.apk", parse(all)!!.apk!!.name)
+        assertEquals("Melo-Island-v1.3.0.apk", parse(all, island = true)!!.apk!!.name)
+        assertNull(parse(release(asset("Melo-v1.3.0.apk")).toString(), island = true)!!.apk)
+        assertNull(parse(release(asset("Melo-Island-v1.3.0.apk")).toString())!!.apk)
+    }
+
+    private fun parse(json: String, tv: Boolean = false, island: Boolean = false) =
+        GitHubRelease.parse(json, "aarush-io/Melo", tv, island)
 
     private fun release(vararg assets: JSONObject) = JSONObject().put("tag_name", "v1.3.0")
         .put("body", "## Added\n- Updates").put("draft", false).put("prerelease", false)

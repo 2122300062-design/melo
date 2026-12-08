@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.components.subcomps
 
+import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.ui.theme.artworkOutline
 import `in`.melo.ui.theme.label
@@ -64,7 +65,7 @@ import androidx.compose.ui.unit.lerp as lerpDp
 import coil.size.Size
 import `in`.melo.data.model.Song
 import `in`.melo.presentation.components.AutoScrollingText
-import `in`.melo.presentation.components.ShimmerBox
+import `in`.melo.sharedui.components.ShimmerBox
 import androidx.compose.ui.res.stringResource
 import `in`.melo.R
 import `in`.melo.presentation.components.SmartImage
@@ -123,6 +124,8 @@ fun EnhancedSongListItem(
     swipeEnabled: Boolean = true,
     /** Replaces the artist line, such as a play count on an artist page. */
     supportingText: String? = null,
+    /** Shows this number where the artwork would be, as on an album's track list. */
+    trackNumber: Int? = null,
     onLongPress: (() -> Unit)? = null,
     onMoreOptionsClick: (Song) -> Unit,
     onClick: () -> Unit
@@ -281,21 +284,11 @@ fun EnhancedSongListItem(
                         Modifier
                     }
                 )
-                .pointerInput(isSelectionMode) {
-                    detectTapGestures(
-                        onTap = { 
-                            if (isSelectionMode) {
-                                // In selection mode, tap toggles selection
-                                longPress()
-                            } else {
-                                onClick() 
-                            }
-                        },
-                        onLongPress = {
-                            longPress()
-                        }
-                    )
-                },
+                .longPressMenuClickable(
+                    // In selection mode a tap toggles the selection.
+                    onClick = { if (isSelectionMode) longPress() else onClick() },
+                    onLongClick = longPress,
+                ),
             shape = surfaceShape,
             color = containerColor,
         ) {
@@ -362,6 +355,24 @@ fun EnhancedSongListItem(
                         }
                     }
                     Spacer(modifier = Modifier.width(`in`.melo.ui.theme.MeloLayout.RowArtGap))
+                } else if (trackNumber != null) {
+                    // An album's rows are numbered, in place of artwork; the playing one shows its bars.
+                    Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterStart) {
+                        if (isCurrentSong && !isSelectionMode) {
+                            PlayingEqIcon(
+                                modifier = Modifier.size(width = 18.dp, height = 16.dp),
+                                color = colors.primary,
+                                isPlaying = isPlaying,
+                            )
+                        } else {
+                            Text(
+                                text = trackNumber.toString(),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = secondaryContentColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 } else {
                     Spacer(modifier = Modifier.width(4.dp))
                 }

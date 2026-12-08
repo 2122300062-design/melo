@@ -25,7 +25,6 @@
     <string name="scrobbling_username">Nome utente</string>
     <string name="scrobbling_password">Password</string>
     <string name="scrobbling_token">Token utente</string>
-    <string name="scrobbling_token_message">Incolla il tuo token utente di ListenBrainz, che trovi nelle impostazioni di ListenBrainz. Resta crittografato su questo dispositivo.</string>
     <string name="scrobbling_get_token">Ottieni il mio token</string>
     <string name="scrobbling_create_account">Crea un account</string>
     <string name="scrobbling_api_key">Chiave API</string>
@@ -39,4 +38,16 @@
     <string name="scrobbling_signing_in">Accesso in corso…</string>
     <string name="scrobbling_sign_in_failed">Impossibile accedere. Controlla i dati e la connessione.</string>
     <string name="scrobbling_wrong_login">Nome utente o password errati.</string>
+    <string name="scrobbling_web_connect">Apri %1$s</string>
+    <string name="scrobbling_web_message">Melo apre %1$s nel browser. Tocca Consenti, poi torna su Melo. Non serve la password.</string>
+    <string name="scrobbling_web_waiting">In attesa di approvazione… Tocca Consenti su %1$s nel browser, poi torna su Melo.</string>
+    <string name="scrobbling_web_open_again">Apri di nuovo %1$s</string>
+    <string name="scrobbling_web_finish">Completa l\’accesso</string>
+    <string name="scrobbling_web_checking">Verifica in corso…</string>
+    <string name="scrobbling_web_not_approved">Melo non è ancora autorizzato. Tocca Consenti su %1$s, poi Completa l\’accesso.</string>
+    <string name="scrobbling_web_expired">La richiesta di accesso è scaduta o è stata rifiutata. Ricomincia.</string>
+    <string name="scrobbling_no_browser">Nessun browser trovato per aprire la pagina.</string>
+    <string name="scrobbling_other_ways">Altri modi per accedere</string>
+    <string name="scrobbling_other_ways_hide">Nascondi gli altri modi per accedere</string>
+    <string name="scrobbling_token_message_auto">Tocca il pulsante qui sotto e copia il tuo token utente dalle impostazioni di ListenBrainz. Al ritorno, Melo lo prende dagli appunti, oppure incollalo qui sotto. Resta crittografato su questo dispositivo.</string>
 </resources>

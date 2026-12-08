@@ -864,6 +864,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 if (track != null && playback.playing && mutableRecent.value.firstOrNull()?.id != track.id) {
                     mutableRecent.update { (listOf(track) + it.filterNot { previous -> previous.id == track.id }).take(12) }
                 }
+                if (track != null && playback.playing) rememberPlayed(track)
             }
         }
         viewModelScope.launch {
@@ -1992,7 +1993,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         val monthStart = calendar.timeInMillis
         val month = entries.asSequence().filter { it.playedAt >= monthStart && it.track.kind == MusicKind.Track }.toList()
         val artists = month.mapNotNull { entry ->
-            entry.track.subtitle.split(" · ", ",", ";").firstOrNull()?.trim()?.takeIf(String::isNotBlank)
+            `in`.melo.data.ArtistCredits.primary(entry.track.subtitle).trim().takeIf(String::isNotBlank)
         }.groupingBy { it }.eachCount().entries.sortedByDescending(Map.Entry<String, Int>::value)
             .take(10).map(Map.Entry<String, Int>::key)
         val songs = month.groupBy { it.track.id }.values
@@ -2054,14 +2055,54 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
      */
     fun playWithRadio(track: Music) {
         play(listOf(track), 0)
-        if (track.isLocalTrack || !online.value) return
+        if (track.isLocalTrack || !online.value || !ui.settings.value.autoplaySimilarSongs) return
         upNextJob = viewModelScope.launch {
             try {
-                player.extendContext(track.id, upNext(track))
+                player.extendContext(track.id, autoplayBatch(track, listOf(track), `in`.melo.data.AutoplayQueue.INITIAL_STATION))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) { }
         }
+    }
+
+    /**
+     * The artist's play button: the songs on the page start at once, then the artist's albums
+     * fill the queue behind them, so the button does not stop after the top few songs.
+     */
+    fun extendArtistQueue(artist: Music) {
+        val seedId = player.state.value.track?.id ?: return
+        if (!online.value || artist.isLocalTrack) return
+        upNextJob?.cancel()
+        upNextJob = viewModelScope.launch {
+            try {
+                val detail = detailForActions(artist) ?: return@launch
+                val albums = detail.related.filter { it.kind == MusicKind.Album }.take(ARTIST_QUEUE_ALBUMS)
+                if (albums.isEmpty()) return@launch
+                val known = player.context().first.mapTo(HashSet(), Music::id)
+                val extra = ArrayList<Music>()
+                for (album in albums) {
+                    val tracks = runCatching { tracksOf(album) }.getOrDefault(emptyList())
+                    for (track in tracks) {
+                        if (track.kind == MusicKind.Track && known.add(track.id)) extra += track
+                        if (extra.size >= ARTIST_QUEUE_LIMIT) break
+                    }
+                    if (extra.size >= ARTIST_QUEUE_LIMIT) break
+                }
+                if (extra.isNotEmpty()) player.extendContext(seedId, if (player.state.value.shuffle) extra.shuffled() else extra)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The songs already queued keep playing; the albums are only a fuller queue.
+            }
+        }
+    }
+
+    /** Chooses the autoplay style [id] (null for the default) and loads the radio tail again in it. */
+    fun setAutoplayStyle(id: String?) {
+        val styles = `in`.melo.data.youtube.AutoplayStyles
+        val before = styles.chosen.value
+        styles.choose(id)
+        if (styles.chosen.value != before) refreshRadioRecommendations()
     }
 
     /** The car's "Start radio": the songs after the current one become its radio. */
@@ -2071,34 +2112,95 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         upNextJob?.cancel()
         upNextJob = viewModelScope.launch {
             try {
-                player.replaceUpNext(seed.id, upNext(seed))
+                player.replaceUpNext(seed.id, autoplayBatch(seed, listOf(seed), `in`.melo.data.AutoplayQueue.INITIAL_STATION))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) { }
         }
     }
 
-    /** The tracks that follow [seed] when nothing else was chosen: its radio, without the seed itself. */
+    /**
+     * The songs radio names after [seed], before anything is filtered: Spotify's station for it when the
+     * listener chose Spotify's algorithm (and no style, which is YouTube Music's), otherwise YouTube
+     * Music's radio, in the style that is selected when the seed offers it.
+     */
     private suspend fun upNext(seed: Music): List<Music> {
-        if (seed.source == `in`.melo.data.MusicSource.YouTubeMusic ||
-            (seed.source == `in`.melo.data.MusicSource.Spotify && catalog == null)) {
-            val videoId = seed.youTubeVideoId ?: withContext(Dispatchers.IO) {
-                runCatching { `in`.melo.data.youtube.TrackMatcher.resolve(`in`.melo.data.youtube.MatchQuery(
-                    key = seed.id, title = seed.title, artists = seed.subtitle,
-                    durationMs = seed.durationMs, album = seed.album,
-                )) }.getOrNull()
-            } ?: return emptyList()
-            return withContext(Dispatchers.IO) {
-                YouTubeMusic.watchQueue("RDAMVM$videoId", videoId, limit = 50)
-            }.filterNot { it.id == seed.id || it.youTubeVideoId == videoId }
+        if (seed.isLocalTrack) return emptyList()
+        val styles = `in`.melo.data.youtube.AutoplayStyles
+        if (styles.chosen.value == null && ui.settings.value.spotifyAlgorithm) {
+            spotifyStation(seed)?.takeIf { it.isNotEmpty() }?.let { return it }
         }
-        return radio?.station(seed)?.tracks.orEmpty().filterNot { it.id == seed.id }
+        val videoId = seed.youTubeVideoId ?: withContext(Dispatchers.IO) {
+            runCatching { `in`.melo.data.youtube.TrackMatcher.resolve(`in`.melo.data.youtube.MatchQuery(
+                key = seed.id, title = seed.title, artists = seed.subtitle,
+                durationMs = seed.durationMs, album = seed.album,
+            )) }.getOrNull()
+        }
+        if (videoId == null) return radio?.station(seed)?.tracks.orEmpty().filterNot { it.id == seed.id }
+        return withContext(Dispatchers.IO) {
+            // The style the listener chose for autoplay, when this seed offers it.
+            val style = if (styles.chosen.value == null) null else styles.styleToLoad(styles.stylesFor(videoId))
+            val styled = style?.let {
+                runCatching {
+                    YouTubeMusic.watchQueue(
+                        `in`.melo.data.YouTubeWatchTarget(it.target.playlistId, videoId, it.target.params),
+                        limit = 50,
+                    )
+                }.getOrNull()
+            }
+            styled?.takeIf { it.isNotEmpty() } ?: YouTubeMusic.watchQueue("RDAMVM$videoId", videoId, limit = 50)
+        }.filterNot { it.id == seed.id || it.youTubeVideoId == videoId }
+    }
+
+    /** What Spotify plays after [seed], found on Spotify by title when the seed is not one of its songs; null when it can't say. */
+    private suspend fun spotifyStation(seed: Music): List<Music>? {
+        val station = radio ?: return null
+        return try {
+            val onSpotify = if (seed.source == `in`.melo.data.MusicSource.Spotify) seed else {
+                val search = remote ?: return null
+                val locale = app.resources.configuration.locales.get(0) ?: Locale.getDefault()
+                val wanted = `in`.melo.data.AutoplayQueue.normalisedTitle(seed.title)
+                search.search("${seed.title} ${seed.subtitle}", locale, null).items.firstOrNull {
+                    it.kind == MusicKind.Track && `in`.melo.data.AutoplayQueue.normalisedTitle(it.title) == wanted
+                } ?: return null
+            }
+            station.station(onSpotify).tracks.filterNot { it.id == seed.id || it.id == onSpotify.id }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Songs played in this session, which autoplay leaves out when "Don't repeat songs" is on. */
+    private val sessionPlayed = ArrayDeque<Music>()
+
+    private fun rememberPlayed(track: Music) {
+        if (sessionPlayed.any { it.id == track.id }) return
+        sessionPlayed.addLast(track)
+        while (sessionPlayed.size > SESSION_HISTORY_LIMIT) sessionPlayed.removeFirst()
+    }
+
+    /** [upNext] of [seed] cut down to [limit] songs that are not in [existing] (nor played, with "Don't repeat songs"). */
+    private suspend fun autoplayBatch(seed: Music, existing: List<Music>, limit: Int): List<Music> {
+        val taken = if (ui.settings.value.dontRepeatSuggestions) existing + sessionPlayed else existing
+        return `in`.melo.data.AutoplayQueue.extend(taken, upNext(seed), limit)
+    }
+
+    /** The foot of the queue was reached: one more batch of autoplay songs goes on from its last song. */
+    fun loadMoreAutoplay() {
+        val playback = player.state.value
+        val tailId = playback.contextTailId ?: return
+        // Like Spotify, autoplay carries on after any list, a restored one included.
+        if (!ui.settings.value.autoplaySimilarSongs) return
+        startRadioAutoRefill(tailId)
     }
 
     private fun considerRadioAutoRefill(playback: Playback) {
         val currentId = playback.track?.id
         val tailId = playback.contextTailId
-        if (!playback.canRefreshRecommendations || currentId == null || tailId == null ||
+        if (!ui.settings.value.autoplaySimilarSongs ||
+            currentId == null || tailId == null ||
             playback.remainingContextTracks > RADIO_REFILL_THRESHOLD
         ) {
             lastRadioAutoRefillTrackId = null
@@ -2128,7 +2230,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
 
         radioAutoRefillJob = viewModelScope.launch {
             try {
-                val recommendations = freshRadioBatch(seeds, excludedIds)
+                val recommendations = freshRadioBatch(seeds, excludedIds, context)
                 if (recommendations.isNotEmpty()) {
                     if (player.appendRadioRecommendations(expectedTailId, recommendations)) {
                         radioAutoNoFreshSeedKey = null
@@ -2147,20 +2249,15 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** Merge up to three nearby radio seeds into one deduplicated batch. */
-    private suspend fun freshRadioBatch(seeds: List<Music>, excludedIds: Set<String>): List<Music> {
-        val excluded = excludedIds.toMutableSet()
-        val fresh = linkedMapOf<String, Music>()
+    /** One batch of autoplay songs for the last of [seeds], without what [excludedIds] or [existing] already hold. */
+    private suspend fun freshRadioBatch(seeds: List<Music>, excludedIds: Set<String>, existing: List<Music>): List<Music> {
+        val fresh = ArrayList<Music>()
         for (seed in seeds) {
-            for (track in upNext(seed)) {
-                if (track.kind == MusicKind.Track && !track.isLocalTrack && excluded.add(track.id)) {
-                    fresh.putIfAbsent(track.id, track)
-                }
-                if (fresh.size >= RADIO_REFILL_BATCH_SIZE) break
-            }
+            val batch = autoplayBatch(seed, existing + fresh, RADIO_REFILL_BATCH_SIZE - fresh.size)
+            fresh += batch.filter { it.id !in excludedIds }
             if (fresh.size >= RADIO_REFILL_BATCH_SIZE) break
         }
-        return fresh.values.toList()
+        return fresh
     }
 
     /** Fetches a fresh radio tail while keeping the current song and the user's queued tracks. */
@@ -2191,6 +2288,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 val recommendations = freshRadioBatch(
                     (listOf(seed) + alternateSeeds).distinctBy(Music::id),
                     excludedIds,
+                    context,
                 )
 
                 if (player.state.value.track?.id != seed.id) return@launch
@@ -3097,8 +3195,12 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         private const val STARTUP_REQUEST_WAIT_MS = 15_000L
         private const val MAX_EXPLORE_ART_PREFETCH = 8
         private const val RADIO_REFILL_THRESHOLD = 5
-        private const val RADIO_REFILL_SEED_COUNT = 3
-        private const val RADIO_REFILL_BATCH_SIZE = 50
+        private const val RADIO_REFILL_SEED_COUNT = 1
+        private const val RADIO_REFILL_BATCH_SIZE = `in`.melo.data.AutoplayQueue.BATCH
+        private const val SESSION_HISTORY_LIMIT = 500
+        /** Albums read to fill an artist's queue behind the songs its page lists. */
+        private const val ARTIST_QUEUE_ALBUMS = 8
+        private const val ARTIST_QUEUE_LIMIT = 300
     }
 }
 

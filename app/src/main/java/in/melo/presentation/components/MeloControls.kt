@@ -12,6 +12,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import `in`.melo.ui.glass.meloLightGlass
+import `in`.melo.ui.glass.LocalMeloAlertAction
+import `in`.melo.ui.glass.MeloAlertAction
+import `in`.melo.ui.theme.MeloTextSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
@@ -69,6 +75,18 @@ fun MeloButton(
 ) {
     val scheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
+    val alertAction = LocalMeloAlertAction.current
+    if (alertAction != null) {
+        // In an alert's button row the button is the word alone; a destructive one keeps its red.
+        val ink = when {
+            containerColor == scheme.error || containerColor == scheme.errorContainer -> scheme.error
+            containerColor != null -> containerColor
+            style != MeloButtonStyle.Primary && contentColor != null -> contentColor
+            else -> scheme.primary
+        }
+        MeloAlertWord(text, onClick, modifier, icon, leadingContent, enabled, alertAction, ink, interactionSource)
+        return
+    }
     val activeContainer = when (style) {
         MeloButtonStyle.Primary -> containerColor ?: scheme.primary
         // iOS's grey see-through fill, so a secondary button reads the same on a page, a sheet or glass.
@@ -149,6 +167,52 @@ fun MeloIconButton(
             )
         }
       }
+    }
+}
+
+/** An alert's action as iOS draws it: the word across its half, shaded only while pressed. */
+@Composable
+private fun MeloAlertWord(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    icon: ImageVector?,
+    leadingContent: (@Composable () -> Unit)?,
+    enabled: Boolean,
+    action: MeloAlertAction,
+    ink: Color,
+    interactionSource: MutableInteractionSource,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .alpha(if (enabled) 1f else MeloAlpha.Disabled)
+            .clip(RoundedCornerShape(12.dp))
+            .pressShadeFill(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = MeloLayout.Space2),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            if (leadingContent != null) {
+                leadingContent()
+                Spacer(Modifier.size(MeloLayout.Space2))
+            } else if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(MeloLayout.IconMedium))
+                Spacer(Modifier.size(MeloLayout.Space2))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = MeloTextSize.BodyLarge,
+                    fontWeight = if (action == MeloAlertAction.Confirm) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

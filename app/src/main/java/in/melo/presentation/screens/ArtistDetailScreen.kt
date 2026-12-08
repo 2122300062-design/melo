@@ -23,6 +23,7 @@ import `in`.melo.presentation.components.MeloIconButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +44,11 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -103,7 +109,7 @@ import `in`.melo.data.model.Artist
 import `in`.melo.data.model.Playlist
 import `in`.melo.presentation.viewmodel.ColorSchemePair
 import `in`.melo.presentation.viewmodel.PlayerViewModel
-import `in`.melo.presentation.components.ShimmerBox
+import `in`.melo.sharedui.components.ShimmerBox
 import `in`.melo.presentation.components.AutoScrollingTextOnDemand
 import `in`.melo.presentation.components.subcomps.TightWrapText
 import `in`.melo.utils.formatDuration
@@ -114,6 +120,24 @@ import `in`.melo.presentation.components.AlbumListItem
 import `in`.melo.presentation.components.ArtistListItem
 import `in`.melo.ui.theme.MeloLayout
 import `in`.melo.presentation.components.MeloSpinner
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import `in`.melo.data.ArtistProfile
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import `in`.melo.presentation.components.MeloCard
+import `in`.melo.presentation.components.MeloShelfCard
+import `in`.melo.sharedui.components.ShelfRow
+import `in`.melo.presentation.components.MeloSectionHeader
+import `in`.melo.presentation.utils.shareMusic
+import `in`.melo.presentation.utils.spotifyShareUrl
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.saveable.rememberSaveable
 
 
 
@@ -144,6 +168,8 @@ fun ArtistDetailScreen(
     val lazyListState = rememberLazyListState()
     var selectedSong by remember { mutableStateOf<Song?>(null) }
     var optionsFor by remember { mutableStateOf<Music?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -151,87 +177,27 @@ fun ArtistDetailScreen(
     val pageSettings by ui.settings.collectAsStateWithLifecycle()
     val pagePalette = rememberPagePalette(current.imageUrl?.takeIf { pageSettings.detailPageTint && it.isNotBlank() }, isDarkTheme)
     val baseColorScheme = if (pageSettings.detailPageTint) MaterialTheme.colorScheme.tintedBy(pagePalette) else MaterialTheme.colorScheme
+    ProvidePageChrome(pagePalette, pageSettings.detailPageTint)
     LaunchedEffect(Unit) {
         ui.collapsePlayerSheet()
     }
 
-    // --- Lógica del Header Colapsable ---
+    // The picture sits behind the list and the list scrolls over it: the picture rises a
+    // fraction of the scroll and fades while the name climbs, then holds under the bar.
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val minTopBarHeight = 64.dp + statusBarHeight
-    val maxTopBarHeight = 300.dp
-
-    val minTopBarHeightPx = with(density) { minTopBarHeight.toPx() }
-    val maxTopBarHeightPx = with(density) { maxTopBarHeight.toPx() }
-    val headerImageRequestSize = remember(
-        configuration.screenWidthDp,
-        density.density,
-        maxTopBarHeightPx
-    ) {
-        Size(
-            width = with(density) { configuration.screenWidthDp.dp.roundToPx() },
-            height = maxTopBarHeightPx.roundToInt()
-        )
+    val artHeight = configuration.screenWidthDp.dp.coerceAtLeast(300.dp)
+    val artHeightPx = with(density) { artHeight.toPx() }
+    val stopPx = (artHeightPx - with(density) { minTopBarHeight.toPx() }).coerceAtLeast(1f)
+    val headerImageRequestSize = remember(configuration.screenWidthDp, density.density, artHeightPx) {
+        Size(with(density) { configuration.screenWidthDp.dp.roundToPx() }, artHeightPx.roundToInt())
     }
-
-    val topBarHeight = remember { Animatable(maxTopBarHeightPx) }
-    val collapseFraction by remember(minTopBarHeightPx, maxTopBarHeightPx) {
+    val scrolledPx by remember(stopPx) {
         derivedStateOf {
-            1f - ((topBarHeight.value - minTopBarHeightPx) / (maxTopBarHeightPx - minTopBarHeightPx)).coerceIn(0f, 1f)
+            if (lazyListState.firstVisibleItemIndex == 0) lazyListState.firstVisibleItemScrollOffset.toFloat() else stopPx
         }
     }
-
-    val nestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val delta = available.y
-                val isScrollingDown = delta < 0
-
-                // Si estamos scrolleando hacia arriba y no estamos en el tope de la lista,
-                // el scroll es para la lista, no para la TopBar.
-                if (!isScrollingDown && (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0)) {
-                    return Offset.Zero
-                }
-
-                val previousHeight = topBarHeight.value
-                val newHeight = (previousHeight + delta).coerceIn(minTopBarHeightPx, maxTopBarHeightPx)
-                val consumed = newHeight - previousHeight
-
-                if (consumed.roundToInt() != 0) {
-                    coroutineScope.launch {
-                        topBarHeight.snapTo(newHeight)
-                    }
-                }
-
-                // Si estamos en el tope y scrolleamos hacia arriba, la lista no debe moverse.
-                val canConsumeScroll = !(isScrollingDown && newHeight == minTopBarHeightPx)
-                return if (canConsumeScroll) Offset(0f, consumed) else Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                return super.onPostFling(consumed, available)
-            }
-        }
-    }
-
-    LaunchedEffect(lazyListState.isScrollInProgress) {
-        if (!lazyListState.isScrollInProgress) {
-            val shouldExpand = topBarHeight.value > (minTopBarHeightPx + maxTopBarHeightPx) / 2
-            val canExpand = lazyListState.firstVisibleItemIndex == 0 && lazyListState.firstVisibleItemScrollOffset == 0
-
-            val targetValue = if (shouldExpand && canExpand) {
-                maxTopBarHeightPx
-            } else {
-                minTopBarHeightPx
-            }
-
-            if (topBarHeight.value != targetValue) {
-                coroutineScope.launch {
-                    topBarHeight.animateTo(targetValue, spring(stiffness = Spring.StiffnessMedium))
-                }
-            }
-        }
-    }
-    // --- Fin de la lógica del Header ---
+    val collapseFraction by remember(stopPx) { derivedStateOf { (scrolledPx / stopPx).coerceIn(0f, 1f) } }
 
     // The page in the artist picture's colours (Settings → Album and playlist pages).
     MaterialTheme(
@@ -243,7 +209,7 @@ fun ArtistDetailScreen(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        Box(modifier = Modifier.nestedScroll(nestedScrollConnection)) {
+        Box(modifier = Modifier.fillMaxSize()) {
             val artist = current.toArtist()
             val songs = remember(detail?.content?.tracks, saved) {
                 detail?.content?.tracks.orEmpty().map { it.toSong(it.id in saved) }
@@ -268,54 +234,119 @@ fun ArtistDetailScreen(
                 ).map { (title, ids) -> title to ids.mapNotNull(albumsById::get) }
             }.filter { it.second.isNotEmpty() }
             val expanded = remember(item.id) { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
-            val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
+            // The newest release by the year its card gives; ties keep the page's own order.
+            val newest = remember(sections) {
+                val yearOf = Regex("""\b(19|20)\d{2}\b""")
+                sections.withIndex()
+                    .flatMap { (i, sec) -> sec.second.map { i to it } }
+                    .filter { (i, _) -> sections[i].first != R.string.artist_appears_on }
+                    .withIndex()
+                    .maxWithOrNull(compareBy<IndexedValue<Pair<Int, Music>>> { yearOf.find(it.value.second.subtitle)?.value?.toIntOrNull() ?: 0 }.thenByDescending { it.index })
+                    ?.value?.let { (i, album) ->
+                        val kind = album.subtitle.lowercase()
+                        album to when {
+                            kind.contains("single") || sections[i].first == R.string.artist_singles -> if (Regex("""\bep\b""").containsMatchIn(kind)) R.string.artist_recent_ep else R.string.artist_recent_single
+                            else -> R.string.artist_recent_album
+                        }
+                    }
+            }
             val showScrollBar = LocalShowScrollbar.current && collapseFraction > 0.95f &&
                 (lazyListState.canScrollForward || lazyListState.canScrollBackward)
             val listBackdrop = rememberPageBackdrop(blurAllowed = !pageSettings.disableBlur)
+            val entrance = rememberEntranceRun(lazyListState)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (listBackdrop != null) Modifier.layerBackdrop(listBackdrop) else Modifier),
+            ) {
+            ArtistArtLayer(
+                url = artist.effectiveImageUrl,
+                artHeight = artHeight,
+                requestSize = headerImageRequestSize,
+                scrolled = { scrolledPx },
+                stop = stopPx,
+                wash = MaterialTheme.colorScheme.background,
+                soften = !pageSettings.disableBlur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+            )
             LazyColumn(
                 state = lazyListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (listBackdrop != null) Modifier.layerBackdrop(listBackdrop) else Modifier)
-                    .offset {
-                        val extraHeight = (topBarHeight.value - minTopBarHeightPx).roundToInt()
-                        IntOffset(0, extraHeight)
-                    },
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = minTopBarHeight + 8.dp,
+                    top = 0.dp,
                     // Rows carry their own 16dp inset so artwork lines up with the title.
                     start = 0.dp,
                     end = if (showScrollBar) 8.dp else 0.dp,
                     bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
                 ),
             ) {
+                item(key = "artist_header") {
+                    Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.BottomCenter) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = artist.name,
+                                style = MaterialTheme.typography.displayLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = formatSongCount(songs.size),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
                 item(key = "artist_actions") {
+                  Column(Modifier.pageEntrance(0, entrance)) {
                     DetailPlayRow(
-                        onPlay = { songs.firstOrNull()?.let { ui.playSongs(songs, it, artist.name) } },
+                        onPlay = { songs.firstOrNull()?.let { first ->
+                            ui.playSongs(songs, first, artist.name)
+                            model.extendArtistQueue(current)
+                        } },
                         onShuffle = { ui.playSongsShuffled(songs, artist.name) },
                         enabled = songs.isNotEmpty(),
+                        search = if (songs.size > 1) PlayRowSearch(query) { query = it } else null,
+                        trailing = if (current.source == `in`.melo.data.MusicSource.Spotify) ({
+                            val starred = current.id in saved
+                            GlassCircleButton(
+                                icon = if (starred) MeloIcons.Star else MeloIcons.StarBorder,
+                                contentDescription = stringResource(if (starred) R.string.saved_remove else R.string.saved_add),
+                                onClick = { model.toggleFavorite(current) },
+                                size = 50.dp,
+                                iconSize = 24.dp,
+                            )
+                        }) else null,
                     )
-                    DetailActionsRow(
-                        item = current,
-                        canSave = current.source == `in`.melo.data.MusicSource.Spotify,
-                        showRadio = current.source == `in`.melo.data.MusicSource.Spotify,
-                        isSaved = current.id in saved,
-                        isPinned = pins.any { it.id == current.id },
-                        onSave = { model.toggleFavorite(current) },
-                        onPin = { ui.togglePin(current) },
-                        onRadio = { ui.startRadio(current) { navController.openMusic(ui, it) } },
-                        ui = ui,
+                  }
+                }
+                item(key = "artist_listeners") {
+                    val (subscriberStat, listenerStat) = rememberArtistStats(
+                        current = current,
+                        profile = profile,
+                        pageLoading = detail?.loading != false,
+                        shortCount = { short.format(it) },
+                        listenerCount = numbers,
+                    )
+                    ArtistStatBadges(
+                        subscribers = subscriberStat,
+                        listeners = listenerStat,
+                        rank = profile?.worldRank,
+                        modifier = Modifier.pageEntrance(1, entrance),
                     )
                 }
-                profile?.monthlyListeners?.let { listeners ->
-                    item(key = "artist_listeners") {
-                        Text(
-                            stringResource(R.string.artist_monthly_listeners, numbers(listeners)),
-                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                if (newest != null) item(key = "artist_newest") {
+                    RecentReleaseCard(
+                        album = newest.first,
+                        labelRes = newest.second,
+                        onClick = { navController.openMusic(ui, newest.first) },
+                    )
                 }
                 if (songs.isNotEmpty()) item(key = "artist_popular_header") { ArtistSectionTitle(stringResource(R.string.artist_popular)) }
                 if (songs.isEmpty() && detail?.loading != false) item(key = "artist_loading") {
@@ -328,58 +359,96 @@ fun ArtistDetailScreen(
                         Text(message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                itemsIndexed(songs, key = { index, song -> "artist_song_${index}_${song.id}" }, contentType = { _, _ -> "artist_song" }) { index, song ->
-                    val isCurrent = stablePlayerState.currentSong?.id == song.id
-                    ArtistAlbumSectionSongItem(
-                        song = song,
-                        songIndex = index,
-                        songCount = songs.size,
-                        isCurrentSong = isCurrent,
-                        isPlaying = isCurrent && stablePlayerState.isPlaying,
-                        onSongClick = { ui.playSongs(songs, song, artist.name) },
-                        onMoreOptionsClick = { selectedSong = song },
-                        supportingText = profile?.playCounts?.get(song.id)?.let(numbers),
-                    )
+                if (songs.isNotEmpty()) item(key = "artist_top_songs") {
+                    val wanted = query.trim()
+                    val shownSongs = if (wanted.isEmpty()) songs else songs.filter {
+                        it.title.contains(wanted, ignoreCase = true) || it.displayArtist.contains(wanted, ignoreCase = true)
+                    }
+                    val pages = shownSongs.chunked(4)
+                    val pagerState = rememberLazyListState()
+                    val pageWidth = (configuration.screenWidthDp.dp - 48.dp).coerceAtLeast(240.dp)
+                    ShelfRow(
+                        state = pagerState,
+                        modifier = Modifier.pageEntrance(2, entrance),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        itemsIndexed(pages, key = { index, _ -> "artist_page_$index" }) { _, page ->
+                            Column(Modifier.width(pageWidth)) {
+                                page.forEachIndexed { row, song ->
+                                    val isCurrent = stablePlayerState.currentSong?.id == song.id
+                                    ArtistAlbumSectionSongItem(
+                                        song = song,
+                                        songIndex = row,
+                                        songCount = page.size,
+                                        isCurrentSong = isCurrent,
+                                        isPlaying = isCurrent && stablePlayerState.isPlaying,
+                                        onSongClick = { ui.playSongs(songs, song, artist.name) },
+                                        onMoreOptionsClick = { selectedSong = song },
+                                        supportingText = profile?.playCounts?.get(song.id)?.let(numbers),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 sections.forEach { (title, list) ->
                     val open = expanded[title] == true
-                    val shown = if (open) list else list.take(SECTION_PREVIEW)
-                    item(key = "artist_section_$title") { ArtistSectionTitle(stringResource(title)) }
-                    items(shown, key = { "artist_section_${title}_" + it.id }, contentType = { "artist_album" }) { album ->
-                        Box(Modifier.padding(bottom = 8.dp)) { AlbumListItem(
-                            album = album.toAlbum(),
-                            albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(album.imageUrl.orEmpty()),
-                            onClick = { navController.openMusic(ui, album) },
-                            onLongPress = { optionsFor = album },
-                        ) }
-                    }
-                    if (list.size > SECTION_PREVIEW) item(key = "artist_section_more_$title") {
-                        androidx.compose.material3.TextButton(modifier = Modifier.padding(start = 4.dp), onClick = { expanded[title] = !open }) {
-                            Text(if (open) stringResource(R.string.artist_show_less) else stringResource(R.string.artist_show_all, list.size))
+                    item(key = "artist_section_$title") {
+                        MeloSectionHeader(
+                            stringResource(title),
+                            Modifier.padding(top = MeloLayout.Space2),
+                            onOpen = if (list.size > 2) ({ expanded[title] = !open }) else null,
+                            trailing = {
+                                if (list.size > 2) Text(
+                                    stringResource(if (open) R.string.artist_show_less else R.string.artist_show_all_short),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                        )
+                        if (open) ShelfGrid(list, { navController.openMusic(ui, it) }, { optionsFor = it })
+                        else ShelfRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(list, key = { "artist_section_${title}_" + it.id }) { album ->
+                                ShelfCard(album, round = false, Modifier.width(SHELF_CARD_WIDTH), { navController.openMusic(ui, album) }, { optionsFor = album })
+                            }
                         }
                     }
                 }
                 if (artists.isNotEmpty()) {
-                    item(key = "artist_related_header") { ArtistSectionTitle(stringResource(R.string.similar_artists)) }
                     val similarOpen = expanded[R.string.similar_artists] == true
-                    items(if (similarOpen) artists else artists.take(SECTION_PREVIEW), key = { "artist_related_" + it.id }, contentType = { "artist_related" }) { other ->
-                        Box(Modifier.padding(bottom = 8.dp)) { ArtistListItem(
-                            artist = other.toArtist(),
-                            onClick = { navController.openMusic(ui, other) },
-                            onLongPress = { optionsFor = other },
-                        ) }
-                    }
-                }
-                if (artists.size > SECTION_PREVIEW) item(key = "artist_related_more") {
-                    val similarOpen = expanded[R.string.similar_artists] == true
-                    androidx.compose.material3.TextButton(modifier = Modifier.padding(start = 4.dp), onClick = { expanded[R.string.similar_artists] = !similarOpen }) {
-                        Text(if (similarOpen) stringResource(R.string.artist_show_less) else stringResource(R.string.artist_show_all, artists.size))
+                    item(key = "artist_related") {
+                        MeloSectionHeader(
+                            stringResource(R.string.similar_artists),
+                            Modifier.padding(top = MeloLayout.Space2),
+                            onOpen = if (artists.size > 2) ({ expanded[R.string.similar_artists] = !similarOpen }) else null,
+                            trailing = {
+                                if (artists.size > 2) Text(
+                                    stringResource(if (similarOpen) R.string.artist_show_less else R.string.artist_show_all_short),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                        )
+                        if (similarOpen) ShelfGrid(artists, { navController.openMusic(ui, it) }, { optionsFor = it }, round = true)
+                        else ShelfRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(artists, key = { "artist_related_" + it.id }) { other ->
+                                ShelfCard(other, round = true, Modifier.width(SHELF_CARD_WIDTH), { navController.openMusic(ui, other) }, { optionsFor = other })
+                            }
+                        }
                     }
                 }
                 val biography = profile?.biography?.takeIf(String::isNotBlank)
                 if (biography != null || profile?.worldRank != null) item(key = "artist_about") {
                     ArtistAbout(biography, profile?.monthlyListeners?.let(numbers), profile?.worldRank, profile?.headerImageUrl)
                 }
+            }
             }
             if (showScrollBar) {
                 ExpressiveScrollBar(
@@ -390,15 +459,46 @@ fun ArtistDetailScreen(
                 )
             }
             CustomCollapsingTopBar(
-                artist = artist,
-                effectiveImageUrl = artist.effectiveImageUrl,
-                songsCount = songs.size,
+                title = artist.name,
                 collapseFraction = collapseFraction,
-                headerHeight = currentTopBarHeightDp,
-                headerImageRequestSize = headerImageRequestSize,
+                height = minTopBarHeight,
                 artTopLuminance = pagePalette.topLuminance,
                 listBackdrop = listBackdrop,
                 onBackPressed = { navController.popBackStack() },
+                trailing = {
+                    val context = LocalContext.current
+                    val pinned = pins.any { it.id == current.id }
+                    val spotify = current.source == `in`.melo.data.MusicSource.Spotify
+                    Box {
+                        GlassCircleButton(
+                            icon = MeloIcons.MoreVert,
+                            contentDescription = stringResource(R.string.player_cd_more_options),
+                            onClick = { menuOpen = true },
+                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            ArtistMenuItem(
+                                if (pinned) MeloIcons.PushPinFill else MeloIcons.PushPin,
+                                stringResource(if (pinned) R.string.pin_remove else R.string.pin_add_home),
+                            ) { menuOpen = false; ui.togglePin(current) }
+                            val download = downloadAction(ui, current)
+                            ArtistMenuItem(download.icon, download.label) { menuOpen = false; download.onClick() }
+                            if (spotify) ArtistMenuItem(MeloIcons.Radio, stringResource(R.string.radio_related)) {
+                                menuOpen = false
+                                ui.startRadio(current) { navController.openMusic(ui, it) }
+                            }
+                            if (spotify) {
+                                val isSaved = current.id in saved
+                                ArtistMenuItem(
+                                    if (isSaved) MeloIcons.Favorite else MeloIcons.FavoriteBorder,
+                                    stringResource(if (isSaved) R.string.saved_remove else R.string.saved_add),
+                                ) { menuOpen = false; model.toggleFavorite(current) }
+                            }
+                            if (current.spotifyShareUrl() != null) ArtistMenuItem(
+                                MeloIcons.Share, stringResource(R.string.share_item, current.title),
+                            ) { menuOpen = false; context.shareMusic(current) }
+                        }
+                    }
+                },
             )
         }
     }
@@ -408,7 +508,7 @@ fun ArtistDetailScreen(
 }
 
 
-private const val SECTION_PREVIEW = 6
+private val SHELF_CARD_WIDTH = 148.dp
 
 @Composable
 private fun ArtistSectionTitle(text: String) {
@@ -418,29 +518,42 @@ private fun ArtistSectionTitle(text: String) {
     )
 }
 
-/** The "About" card: header picture, monthly listeners, world rank and the biography, folded at first. */
+/** The "About" block: a heading, the biography folded to a few lines with a More toggle, then the stats. */
 @Composable
 private fun ArtistAbout(biography: String?, listeners: String?, rank: Int?, image: String?) {
-    var open by remember { mutableStateOf(false) }
+    var expanded by remember(biography) { mutableStateOf(false) }
+    var clipped by remember(biography) { mutableStateOf(false) }
+    val gutter = MeloLayout.PageGutter
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        ArtistSectionTitle(stringResource(R.string.artist_about))
-        Surface(shape = MeloLayout.PanelShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = MeloLayout.PageGutter).clickable(enabled = biography != null) { open = !open }) {
-            Column {
-                if (image != null) `in`.melo.presentation.components.SmartImage(
-                    model = image, contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().height(180.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                )
-                Column(Modifier.padding(16.dp)) {
-                    if (rank != null) Text(stringResource(R.string.artist_world_rank, rank), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (listeners != null) Text(stringResource(R.string.artist_monthly_listeners, listeners), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (biography != null) Text(
-                        biography, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (open) Int.MAX_VALUE else 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        Text(
+            stringResource(R.string.artist_about),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = gutter, end = gutter, top = 2.dp, bottom = 6.dp),
+        )
+        if (biography != null) Text(
+            biography,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow },
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize()
+                .padding(horizontal = gutter)
+                .let { m -> if (clipped || expanded) m.clickable { expanded = !expanded } else m },
+        )
+        if (clipped || expanded) Text(
+            stringResource(if (expanded) R.string.audiobooks_show_less else R.string.audiobooks_show_more),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp).clickable { expanded = !expanded },
+        )
+        if (rank != null || listeners != null) Column(Modifier.padding(start = gutter, end = gutter, top = 12.dp)) {
+            if (rank != null) Text(stringResource(R.string.artist_world_rank, rank), style = MaterialTheme.typography.titleSmall)
+            if (listeners != null) Text(stringResource(R.string.artist_monthly_listeners, listeners),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -517,173 +630,151 @@ private fun ArtistAlbumSectionSongItem(
     }
 }
 
+private const val ART_PARALLAX = 0.3f
+private const val ART_HELD_ALPHA = 0.45f
+
+/** How far down the picture the blurred copy starts to show and where it has fully taken over. */
+private val SOFT_FOOT_MASK = Brush.verticalGradient(
+    0.35f to Color.Transparent,
+    0.75f to Color.Black,
+)
+
+/**
+ * The artist's picture, behind the list. It rises a fraction of the scroll and fades while the
+ * name climbs over it, its foot loses its detail first and then its colour, and it ends on the
+ * page colour so there is no edge where it stops.
+ */
+@Composable
+internal fun ArtistArtLayer(
+    url: String?,
+    artHeight: Dp,
+    requestSize: Size,
+    scrolled: () -> Float,
+    stop: Float,
+    wash: Color,
+    soften: Boolean,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(artHeight)
+            .graphicsLayer {
+                val done = scrolled().coerceAtMost(stop)
+                translationY = -done * ART_PARALLAX
+                alpha = 1f - (1f - ART_HELD_ALPHA) * (done / stop).coerceIn(0f, 1f)
+            }
+            .clipToBounds(),
+    ) {
+        val image = url?.takeIf { it.isNotBlank() }
+        if (image != null) {
+            val context = LocalContext.current
+            val request = remember(image, requestSize) {
+                ImageRequest.Builder(context).data(image).size(requestSize).crossfade(true).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (soften) AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(SOFT_FOOT_MASK, blendMode = BlendMode.DstIn)
+                    }
+                    .blur(48.dp, BlurredEdgeTreatment.Rectangle),
+            )
+        } else {
+            MusicIconPattern(Modifier.fillMaxSize())
+        }
+        // Eased rather than run straight: a gradient that changes slope at a stop shows a line there.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.45f to Color.Transparent,
+                        0.65f to wash.copy(alpha = 0.30f),
+                        0.82f to wash.copy(alpha = 0.72f),
+                        0.94f to wash.copy(alpha = 0.95f),
+                        1.00f to wash,
+                    ),
+                ),
+        )
+    }
+}
+
+/** The bar over the page: back and menu always, its frost and the docked name once the header has held. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CustomCollapsingTopBar(
-    artist: Artist,
-    effectiveImageUrl: String?,
-    songsCount: Int,
-    collapseFraction: Float, // 0.0 = expandido, 1.0 = colapsado
-    headerHeight: Dp,
-    headerImageRequestSize: Size,
+internal fun CustomCollapsingTopBar(
+    title: String,
+    collapseFraction: Float, // 0.0 = open, 1.0 = held under the bar
+    height: Dp,
     /** How bright the picture's top band is, for the back button's tone; null until read. */
     artTopLuminance: Float?,
     listBackdrop: LayerBackdrop?,
     onBackPressed: () -> Unit,
+    trailing: @Composable () -> Unit = {},
 ) {
     val surfaceColor = MaterialTheme.colorScheme.surface
-    // The bar's tone: over the open header, the cover's top band decides; folded, the page does.
+    // Over the picture its top band decides the glyph tone; once the bar is frosted, the page does.
+    val barAlpha = ((collapseFraction - 0.7f) / 0.3f).coerceIn(0f, 1f)
     val pageDark = LocalMeloDarkTheme.current
-    val chromeDark = if (collapseFraction < 0.5f && artTopLuminance != null) artTopLuminance < 0.4f else pageDark
+    val chromeDark = if (barAlpha < 0.5f && artTopLuminance != null) artTopLuminance < 0.4f else pageDark
     val statusBarColor = if (chromeDark) Color.Black.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.30f)
-
-    // --- Animation Values ---
-    val backgroundAlpha = collapseFraction
-    val headerContentAlpha = 1f - (collapseFraction * 2).coerceAtMost(1f)
-    val showExpandedArtwork = headerContentAlpha > 0.01f
-    val headerOverlayBrush = remember(surfaceColor, headerContentAlpha) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.Transparent,
-                surfaceColor.copy(alpha = 0.30f * headerContentAlpha),
-                surfaceColor.copy(alpha = 0.90f * headerContentAlpha),
-                surfaceColor.copy(alpha = headerContentAlpha)
-            )
-        )
-    }
     val statusBarBrush = remember(statusBarColor) {
-        Brush.verticalGradient(
-            colors = listOf(
-                statusBarColor,
-                Color.Transparent
-            )
-        )
+        Brush.verticalGradient(colors = listOf(statusBarColor, Color.Transparent))
     }
-    val solidAlpha = (collapseFraction * 2f).coerceIn(0f, 1f)
-    val expandedStatusBarFallback = remember(statusBarColor, surfaceColor) {
-        statusBarColor.compositeOver(surfaceColor)
-    }
-    val fallbackStatusBarColor = remember(expandedStatusBarFallback, surfaceColor, solidAlpha) {
-        lerpColor(expandedStatusBarFallback, surfaceColor, solidAlpha)
+    val fallbackStatusBarColor = remember(statusBarColor, surfaceColor, barAlpha) {
+        lerpColor(statusBarColor.compositeOver(surfaceColor), surfaceColor, barAlpha)
     }
 
-    // Title animation
-    val titleScale = lerp(1f, 0.75f, collapseFraction)
-    val titlePaddingStart = lerp(16.dp, 58.dp, collapseFraction)
-    val titleMaxLines = if(collapseFraction < 0.5f) 2 else 1
-    val titleVerticalBias = lerp(1f, -1f, collapseFraction)
-    val animatedTitleAlignment = BiasAlignment(horizontalBias = -1f, verticalBias = titleVerticalBias)
-    val titleContainerHeight = lerp(88.dp, 56.dp, collapseFraction)
-    val yOffsetCorrection = lerp( (titleContainerHeight / 2) - 64.dp, 0.dp, collapseFraction)
-
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(headerHeight)
-            .clipToBounds()
-    ) {
+    Box(Modifier.fillMaxWidth().height(height)) {
         MeloStatusBarStyle(color = fallbackStatusBarColor, useDarkIcons = !chromeDark)
-
+        // Its own layer: the frost fades in with the fold without fading the buttons with it.
+        Box(Modifier.matchParentSize().foldedBar(listBackdrop, surfaceColor, barAlpha))
         Box(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
-                .height(headerHeight)
-        ) {
-            // Its own layer: the frost fades in with the fold without fading the header with it.
-            Box(Modifier.matchParentSize().foldedBar(listBackdrop, surfaceColor, backgroundAlpha))
-            if (showExpandedArtwork) {
-                val displayUrl = effectiveImageUrl?.takeIf { it.isNotBlank() }
-                if (!displayUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(displayUrl)
-                            .size(headerImageRequestSize)
-                            .allowHardware(true)
-                            .crossfade(false)
-                            .build(),
-                        contentDescription = artist.name,
-                        contentScale = ContentScale.Crop,
-                        alpha = headerContentAlpha,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (listBackdrop != null) CoverEdgeBlur(displayUrl, headerImageRequestSize, headerContentAlpha)
-                } else {
-                    MusicIconPattern(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = headerContentAlpha }
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(headerOverlayBrush)
+                .height(80.dp)
+                .background(statusBarBrush)
+                .align(Alignment.TopCenter)
+        )
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            ChromeTheme(dark = chromeDark) {
+                GlassCircleButton(
+                    icon = MeloIcons.ArrowBack,
+                    contentDescription = stringResource(R.string.common_back),
+                    onClick = onBackPressed,
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp)
-                    .background(statusBarBrush)
-                    .align(Alignment.TopCenter)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-            ) {
-                // Floats over the cover in glass; its glyph turns white or black with what is
-                // behind it, the cover while the header is open and the page once it has folded.
-                ChromeTheme(dark = chromeDark) {
-                    GlassCircleButton(
-                        icon = MeloIcons.ArrowBack,
-                        contentDescription = stringResource(R.string.common_back),
-                        onClick = onBackPressed,
-                        modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp),
-                    )
-                }
-
-
-
-                // Box contenedor para el título
-                Box(
-                    modifier = Modifier
-                        .align(animatedTitleAlignment)
-                        .height(titleContainerHeight)
-                        .fillMaxWidth()
-                        .offset(y = yOffsetCorrection)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = titlePaddingStart, end = 120.dp)
-                            .graphicsLayer {
-                                scaleX = titleScale
-                                scaleY = titleScale
-                            },
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = artist.name,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = titleMaxLines,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Text(
-                            text = formatSongCount(songsCount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
+            Box(Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp)) {
+                ChromeTheme(dark = chromeDark) { trailing() }
             }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 72.dp)
+                    .padding(top = 6.dp)
+                    .height(50.dp)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .graphicsLayer { alpha = barAlpha },
+            )
         }
     }
 }
@@ -757,5 +848,195 @@ private fun MusicIconPattern(modifier: Modifier = Modifier) {
                 .size(45.dp)
                 .graphicsLayer { rotationZ = -8f }
         )
+    }
+}
+
+@Composable
+internal fun ArtistMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        onClick = onClick,
+    )
+}
+
+/** What one count on the page is doing: showing its number, still being fetched, failed, or not offered. */
+private enum class StatState { NUMBER, LOADING, FAILED, GONE }
+
+/** One count as its badge draws it; [retry] looks for it again. */
+private class ArtistStat(val value: String?, val state: StatState, val retry: () -> Unit)
+
+/** How long a count's lookup is given before its badge says it failed. A late answer still shows. */
+private const val STAT_LOOKUP_TIMEOUT_MS = 10_000L
+
+/** The least time a retry shows its placeholder, however quick the answer. */
+private const val STAT_RETRY_MIN_MS = 700L
+
+/**
+ * The subscribers and monthly listeners of an artist, each with its state. The page's own profile
+ * answers first; for what it lacks (an artist from Spotify has no subscribers) YouTube Music's
+ * channel header is asked, once the page has settled, and again on a tap of a failed badge.
+ */
+@Composable
+private fun rememberArtistStats(
+    current: Music,
+    profile: ArtistProfile?,
+    pageLoading: Boolean,
+    shortCount: (Long) -> String,
+    listenerCount: (Long) -> String,
+): Pair<ArtistStat, ArtistStat> {
+    val scope = rememberCoroutineScope()
+    var found by remember(current.id) { mutableStateOf<Pair<Long?, Long?>?>(null) }
+    var running by remember(current.id) { mutableStateOf(false) }
+    var attempted by remember(current.id) { mutableStateOf(false) }
+    val browseId = remember(current.id) {
+        current.id.takeIf { it.startsWith(`in`.melo.data.youtube.YTM_ARTIST_PREFIX) }?.removePrefix(`in`.melo.data.youtube.YTM_ARTIST_PREFIX)
+    }
+
+    suspend fun look() {
+        running = true
+        val started = System.currentTimeMillis()
+        try {
+            val answer = kotlinx.coroutines.withTimeoutOrNull(STAT_LOOKUP_TIMEOUT_MS) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { `in`.melo.data.youtube.YouTubePages.artistHeaderStats(current.title, browseId) }.getOrNull()
+                }
+            }
+            if (answer != null) found = answer
+            kotlinx.coroutines.delay((STAT_RETRY_MIN_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+        } finally {
+            attempted = true
+            running = false
+        }
+    }
+
+    val ownSubscribers = profile?.subscribers
+    LaunchedEffect(current.id, pageLoading, ownSubscribers) {
+        if (!pageLoading && ownSubscribers == null && !attempted && !running) look()
+    }
+
+    val subscribers = (ownSubscribers ?: found?.first)?.let(shortCount)
+    val listeners = profile?.monthlyListeners?.let(listenerCount) ?: found?.second?.let(shortCount)
+    val looking = pageLoading || running || !attempted && ownSubscribers == null
+    fun stateOf(value: String?) = when {
+        value != null -> StatState.NUMBER
+        looking -> StatState.LOADING
+        else -> StatState.FAILED
+    }
+    val retry: () -> Unit = { if (!running) scope.launch { look() } }
+    return ArtistStat(subscribers, stateOf(subscribers), retry) to ArtistStat(listeners, stateOf(listeners), retry)
+}
+
+/** The artist's counts under Play, as centred pills; a failed one looks again on a tap. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ArtistStatBadges(
+    subscribers: ArtistStat,
+    listeners: ArtistStat,
+    rank: Int?,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        StatBadge(subscribers, R.string.artist_subscribers, MeloIcons.Person)
+        StatBadge(listeners, R.string.artist_monthly_listeners, MeloIcons.GraphicEq)
+        if (rank != null) StatBadge(ArtistStat(stringResource(R.string.artist_world_rank, rank), StatState.NUMBER) {}, null, MeloIcons.Star)
+    }
+}
+
+/**
+ * One count's badge: its words with a placeholder bar for the number while that is looked for, the
+ * number when it comes, or "failed" in their place with a tap to look again. A [words] of null
+ * shows [ArtistStat.value] as the whole text.
+ */
+@Composable
+private fun StatBadge(stat: ArtistStat, @androidx.annotation.StringRes words: Int?, icon: ImageVector) {
+    if (stat.state == StatState.GONE) return
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val failed = stat.state == StatState.FAILED
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
+            .then(if (failed) Modifier.clickable(onClick = stat.retry) else Modifier)
+            .animateContentSize()
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (failed) MeloIcons.Refresh else icon, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        val style = MaterialTheme.typography.labelMedium
+        when {
+            failed -> Text(stringResource(R.string.artist_stats_failed), style = style, color = ink, maxLines = 1)
+            words == null -> Text(stat.value.orEmpty(), style = style, color = ink, maxLines = 1)
+            stat.state == StatState.NUMBER -> Text(stringResource(words, stat.value.orEmpty()), style = style, color = ink, maxLines = 1)
+            else -> {
+                // The words either side of the number, whichever side the language puts it.
+                val mark = "\u0000"
+                val template = stringResource(words, mark)
+                Text(template.substringBefore(mark), style = style, color = ink)
+                Box(Modifier.size(width = 36.dp, height = 8.dp).clip(CircleShape).background(ink.copy(alpha = 0.25f)))
+                Text(template.substringAfter(mark, ""), style = style, color = ink)
+            }
+        }
+    }
+}
+
+/** The newest release: its sleeve, the kind and when, and its title, on the shared card. */
+@Composable
+private fun RecentReleaseCard(album: Music, labelRes: Int, onClick: () -> Unit) {
+    MeloCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+        shape = RoundedCornerShape(28.dp),
+        onClick = onClick,
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            SmartImage(
+                model = album.imageUrl,
+                contentDescription = null,
+                shape = MeloLayout.ArtworkShape,
+                modifier = Modifier.size(88.dp),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(album.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(album.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(labelRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** One release or artist on a shelf, in the app's shared shelf card. */
+@Composable
+private fun ShelfCard(item: Music, round: Boolean, modifier: Modifier, onClick: () -> Unit, onLongPress: () -> Unit) {
+    val shape = if (round) MeloLayout.ArtistShape else MeloLayout.ArtworkShape
+    MeloShelfCard(
+        title = item.title,
+        subtitle = if (round) null else item.subtitle,
+        onClick = onClick,
+        onLongClick = onLongPress,
+        modifier = modifier,
+        shape = shape,
+        centered = round,
+    ) {
+        SmartImage(model = item.imageUrl, contentDescription = null, shape = shape, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+}
+
+/** A shelf opened out into a grid, two to a row. */
+@Composable
+private fun ShelfGrid(items: List<Music>, onClick: (Music) -> Unit, onLongPress: (Music) -> Unit, round: Boolean = false) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        items.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { ShelfCard(it, round, Modifier.weight(1f), { onClick(it) }, { onLongPress(it) }) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }

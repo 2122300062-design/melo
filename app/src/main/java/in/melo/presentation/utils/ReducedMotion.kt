@@ -38,7 +38,8 @@ fun observeReducedMotion(): Boolean {
     return reduced
 }
 
-val LocalReducedMotion = androidx.compose.runtime.staticCompositionLocalOf { false }
+/** The shared flag, so components from both modules follow the same setting. */
+val LocalReducedMotion = `in`.melo.sharedui.theme.LocalReducedMotion
 
 @Composable
 fun rememberReducedMotion(): Boolean = LocalReducedMotion.current

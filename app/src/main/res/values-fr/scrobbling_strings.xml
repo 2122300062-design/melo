@@ -25,7 +25,6 @@
     <string name="scrobbling_username">Nom d’utilisateur</string>
     <string name="scrobbling_password">Mot de passe</string>
     <string name="scrobbling_token">Jeton utilisateur</string>
-    <string name="scrobbling_token_message">Collez votre jeton utilisateur ListenBrainz, disponible dans vos paramètres ListenBrainz. Il reste chiffré sur cet appareil.</string>
     <string name="scrobbling_get_token">Obtenir mon jeton</string>
     <string name="scrobbling_create_account">Créer un compte</string>
     <string name="scrobbling_api_key">Clé d’API</string>
@@ -39,4 +38,16 @@
     <string name="scrobbling_signing_in">Connexion…</string>
     <string name="scrobbling_sign_in_failed">Connexion impossible. Vérifiez vos identifiants et votre connexion.</string>
     <string name="scrobbling_wrong_login">Nom d’utilisateur ou mot de passe incorrect.</string>
+    <string name="scrobbling_web_connect">Ouvrir %1$s</string>
+    <string name="scrobbling_web_message">Melo ouvre %1$s dans votre navigateur. Appuyez sur Autoriser, puis revenez dans Melo. Aucun mot de passe n’est nécessaire.</string>
+    <string name="scrobbling_web_waiting">En attente d’autorisation… Appuyez sur Autoriser sur %1$s dans votre navigateur, puis revenez dans Melo.</string>
+    <string name="scrobbling_web_open_again">Rouvrir %1$s</string>
+    <string name="scrobbling_web_finish">Terminer la connexion</string>
+    <string name="scrobbling_web_checking">Vérification…</string>
+    <string name="scrobbling_web_not_approved">Melo n’est pas encore autorisé. Appuyez sur Autoriser sur %1$s, puis sur Terminer la connexion.</string>
+    <string name="scrobbling_web_expired">Cette demande de connexion a expiré ou a été refusée. Veuillez recommencer.</string>
+    <string name="scrobbling_no_browser">Aucun navigateur trouvé pour ouvrir la page.</string>
+    <string name="scrobbling_other_ways">Autres façons de se connecter</string>
+    <string name="scrobbling_other_ways_hide">Masquer les autres façons de se connecter</string>
+    <string name="scrobbling_token_message_auto">Appuyez sur le bouton ci-dessous et copiez votre jeton utilisateur depuis les paramètres de ListenBrainz. À votre retour, Melo le récupère dans le presse-papiers, ou collez-le ci-dessous. Il reste chiffré sur cet appareil.</string>
 </resources>

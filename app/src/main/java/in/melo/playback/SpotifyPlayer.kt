@@ -46,6 +46,8 @@ data class Playback(
     val remainingContextTracks: Int = 0,
     /** Last track in the logical context, including tracks outside the player's loaded window. */
     val contextTailId: String? = null,
+    /** The first song after the current one that autoplay chose; the queue draws its heading above it. */
+    val autoplayFromId: String? = null,
 ) { val track: Music? get() = queue.getOrNull(index) }
 
 /** Outlives the activity, like the playback service whose queue it describes. */
@@ -324,7 +326,6 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     /** Adds a prefetched batch only if the same radio context is still at its expected tail. */
     fun appendRadioRecommendations(expectedTailId: String, tracks: List<Music>): Boolean {
         val player = controller ?: return false
-        if (!hasRadioRecommendations) return false
         val currentContext = context().first
         if (currentContext.lastOrNull()?.id != expectedTailId) return false
 
@@ -338,6 +339,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
 
         after = after + added
         ShuffleMemory.original = ShuffleMemory.original?.let { it + added }
+        hasRadioRecommendations = true
         seenRadioRecommendationIds.addAll(added.map(Music::id))
         queueChanged = true
         update(player)
@@ -480,6 +482,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val remainingContextTracks = (player.mediaItemCount - player.currentMediaItemIndex - 1)
             .coerceAtLeast(0) + after.size
         val contextTailId = after.lastOrNull()?.id ?: queue.lastOrNull()?.id
+        val queuedCount = userQueue(player).size
         val error = player.playerError?.let { failure ->
             generateSequence<Throwable>(failure) { it.cause }.take(12)
                 .firstOrNull { it is SpotifyFailure || it is `in`.melo.data.youtube.YouTubeFailure }?.message
@@ -489,8 +492,21 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         mutableState.value = Playback(queue, index, player.isPlaying, player.playbackState == Player.STATE_BUFFERING,
             player.currentPosition.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             ShuffleMemory.enabled, player.repeatMode, error, player.hasNextMediaItem() || after.isNotEmpty(), player.playWhenReady, currentAudioFormat(appContext, player, queue.getOrNull(index)),
-            userQueue(player).size, hasRadioRecommendations, remainingContextTracks, contextTailId)
+            queuedCount, canReplaceRadio(queue, index, queuedCount), remainingContextTracks, contextTailId,
+            // An autoplay song moved into the user's queue belongs to that queue now.
+            autoplayFromId = if (hasRadioRecommendations) {
+                queue.drop(index + 1 + queuedCount).firstOrNull { it.id in seenRadioRecommendationIds }?.id
+            } else null)
         remember(player)
+    }
+    /**
+     * Autoplay songs can be swapped for a fresh batch only once the list itself is used up: when the
+     * songs after the current one (past the user's queue) are autoplay songs, not the rest of an album.
+     */
+    private fun canReplaceRadio(queue: List<Music>, index: Int, queuedCount: Int): Boolean {
+        if (!hasRadioRecommendations) return false
+        val next = queue.drop(index + 1 + queuedCount).firstOrNull() ?: after.firstOrNull() ?: return true
+        return next.id in seenRadioRecommendationIds
     }
     /** What the queue looked like when it was last written down, compared by identity. */
     private var savedLists: Triple<List<Music>, List<Music>, List<Music>>? = null
@@ -727,6 +743,7 @@ private fun mediaItem(track: Music, queued: Boolean, ceiling: Long?, load: Strin
         .setUri(youtube ?: `in`.melo.data.addons.AddonUris.uriOf(track.id) ?: track.mediaUri?.let(Uri::parse) ?: Uri.parse(track.id))
         .apply { if (youtube != null) setCustomCacheKey(YouTubeUris.cacheKey(track.id, ceiling)) }
         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.subtitle)
+            .apply { track.album.takeIf(String::isNotBlank)?.let { setAlbumTitle(it) } }
             .setArtworkUri(CarArtworkProvider.playingUri(`in`.melo.data.largestSpotifyImage(track.imageUrl))).setIsPlayable(true).setIsBrowsable(false)
             .setExtras(Bundle().apply {
                 putInt("duration", track.durationMs); putInt("artwork", track.artwork)

@@ -41,7 +41,7 @@ enum class AppIcon(
         "LauncherMint", R.drawable.app_icon_preview, R.string.app_icon_mint,
         markDark = Color(0xFFCBE4D8) to Color(0xFF8FE3BC),
         markLight = Color(0xFF3F9E7A) to Color(0xFF1C8A5E),
-        ambient = Color(0xFF2FCB8E),
+        ambient = Color(0xFF8FE3BC),
     ),
     ICE(
         "LauncherIce", R.drawable.app_icon_preview_ice, R.string.app_icon_ice,

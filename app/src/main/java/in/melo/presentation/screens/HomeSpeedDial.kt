@@ -18,7 +18,7 @@ import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import `in`.melo.sharedui.components.longPressMenuClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -745,17 +745,12 @@ private fun SpeedDialTile(
     Box(
         modifier = modifier
             .homePress(interactions)
+            // Ahead of the clip, so a hold records the tile as drawn, corners and all, for the menu it lifts into.
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress, interactionSource = interactions)
             .clip(SPEED_DIAL_SHAPE)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(if (tileStyle == `in`.melo.data.preferences.AppSettings.DIAL_TILE_STYLE_GLASS) Modifier
                 else Modifier.artworkOutline(SPEED_DIAL_SHAPE))
-            .combinedClickable(
-                role = Role.Button,
-                interactionSource = interactions,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongPress,
-            )
             .semantics {
                 contentDescription = listOf(entry.title, entry.item.subtitle)
                     .filter(String::isNotBlank)

@@ -40,6 +40,9 @@ class LastFm(
     data class Authentication(val session: Session)
 
     @Serializable
+    private data class TokenResponse(val token: String)
+
+    @Serializable
     private data class LastFmError(val error: Int, val message: String)
 
     /** [code] is Last.fm's own error number, or the HTTP status when the answer was not one. */
@@ -55,6 +58,31 @@ class LastFm(
             postAndRead("auth.getMobileSession", extra = mapOf("username" to username, credential)),
         )
     }
+
+    /** Step one of web sign-in: a request token the user approves on the service's website. */
+    suspend fun getToken(): Result<String> = runCatching {
+        json.decodeFromString<TokenResponse>(postAndRead("auth.getToken")).token
+    }
+
+    /**
+     * Step two: trades an approved [token] for a session key. Until the user taps Allow this fails
+     * with [TOKEN_NOT_AUTHORIZED]; a token that has expired or was refused fails with another code.
+     */
+    suspend fun getSession(token: String): Result<Authentication> = runCatching {
+        json.decodeFromString<Authentication>(postAndRead("auth.getSession", extra = mapOf("token" to token)))
+    }
+
+    /** The page where the user approves [token] for this key. */
+    fun authUrl(token: String): String {
+        val base = when {
+            endpoint.contains("libre.fm") -> "https://libre.fm/api/auth/"
+            endpoint.contains("sonosphere.fm") -> "https://sonosphere.fm/api/auth"
+            else -> "https://www.last.fm/api/auth/"
+        }
+        return "$base?api_key=${apiKey.encodeUrl()}&token=${token.encodeUrl()}"
+    }
+
+    private fun String.encodeUrl(): String = java.net.URLEncoder.encode(this, "UTF-8")
 
     private fun md5(text: String): String =
         MessageDigest.getInstance("MD5").digest(text.toByteArray()).joinToString("") { "%02x".format(Locale.ROOT, it) }
@@ -135,5 +163,11 @@ class LastFm(
 
         /** Last.fm error codes that mean the session or the key is no good, so the user must sign in again. */
         val SIGNED_OUT_CODES = setOf(4, 9, 10, 26)
+
+        /** auth.getSession before the user has approved the token. */
+        const val TOKEN_NOT_AUTHORIZED = 14
+
+        /** auth.getSession with a token that has expired or is unknown. */
+        const val TOKEN_EXPIRED = 15
     }
 }

@@ -36,6 +36,11 @@ enum class ScrobbleService(
     val signsInWithPassword: Boolean get() = usesLastFmProtocol
 
     /**
+     * Can sign in by approving Melo on the service's website, with no password typed into the app.
+     */
+    val signsInOnWeb: Boolean get() = usesLastFmProtocol && builtInCredentials() != null
+
+    /**
      * The API key and secret this build carries for the service, if any. Libre.fm accepts any
      * 32-character key, so it always has one.
      */

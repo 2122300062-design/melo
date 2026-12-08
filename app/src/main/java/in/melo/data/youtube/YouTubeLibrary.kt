@@ -268,6 +268,12 @@ object YouTubeLibrary {
         request(if (liked) "like/like" else "like/removelike", JSONObject().put("target", JSONObject().put("videoId", videoId)))
     }
 
+    /** Rates a track on the account: [endpoint] is `like/like`, `like/dislike` or `like/removelike`. */
+    fun rate(videoId: String, endpoint: String) {
+        val response = request(endpoint, JSONObject().put("target", JSONObject().put("videoId", videoId)))
+        response.optJSONObject("error")?.let { throw YouTubeFailure(it.optString("message", "Rating refused")) }
+    }
+
     /**
      * Google answers 403 or 429 to every request from a connection it is limiting for a while (after a
      * long conversion, for instance). A change is tried again a little later instead of failing at once.

@@ -81,6 +81,12 @@ data class AppSettings(
     val resumeOnHeadphones: Boolean = false,
     val persistentShuffle: Boolean = false,
     val showQueueHistory: Boolean = true,
+    /** When a track is chosen on its own, its radio follows it and the queue keeps extending. */
+    val autoplaySimilarSongs: Boolean = true,
+    /** Autoplay asks Spotify what follows a song first, and plays what it names from YouTube Music. */
+    val spotifyAlgorithm: Boolean = false,
+    /** Autoplay leaves out songs that already played in this session. */
+    val dontRepeatSuggestions: Boolean = false,
     val audioCacheLimitMb: Int = 4096,
     val preloadTracks: Int = 2,
     val preloadOnMobile: Boolean = false,
@@ -232,6 +238,8 @@ data class AppSettings(
         .put("podcastsEnabled", podcastsEnabled).put("audiobooksEnabled", audiobooksEnabled).put("keepPlayingInBackground", keepPlayingInBackground)
         .put("pauseOnVolumeZero", pauseOnVolumeZero).put("resumeOnVolumeUp", resumeOnVolumeUp).put("resumeOnHeadphones", resumeOnHeadphones)
         .put("persistentShuffle", persistentShuffle).put("showQueueHistory", showQueueHistory)
+        .put("autoplaySimilarSongs", autoplaySimilarSongs)
+        .put("spotifyAlgorithm", spotifyAlgorithm).put("dontRepeatSuggestions", dontRepeatSuggestions)
         .put("audioCacheLimitMb", audioCacheLimitMb).put("preloadTracks", preloadTracks)
         .put("preloadOnMobile", preloadOnMobile).put("youtubePremiumAudio", youtubePremiumAudio)
         .put("cachePlayedTracks", cachePlayedTracks).put("preloadUpcomingTracks", preloadUpcomingTracks)
@@ -360,6 +368,9 @@ data class AppSettings(
                 resumeOnHeadphones = json.optBoolean("resumeOnHeadphones", d.resumeOnHeadphones),
                 persistentShuffle = json.optBoolean("persistentShuffle", d.persistentShuffle),
                 showQueueHistory = json.optBoolean("showQueueHistory", d.showQueueHistory),
+                autoplaySimilarSongs = json.optBoolean("autoplaySimilarSongs", d.autoplaySimilarSongs),
+                spotifyAlgorithm = json.optBoolean("spotifyAlgorithm", d.spotifyAlgorithm),
+                dontRepeatSuggestions = json.optBoolean("dontRepeatSuggestions", d.dontRepeatSuggestions),
                 audioCacheLimitMb = json.optInt("audioCacheLimitMb", d.audioCacheLimitMb).coerceIn(512, 32768),
                 preloadTracks = savedPreloadTracks.coerceIn(1, 20),
                 preloadOnMobile = json.optBoolean("preloadOnMobile", d.preloadOnMobile),

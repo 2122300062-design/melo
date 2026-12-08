@@ -116,6 +116,7 @@ fun MeloSegmentedControl(
     val haptics = LocalHapticFeedback.current
     val dark = controlsDark()
     val glassDensity = frostedDensity()
+    val film = controlFilm(dark)
     // The lens is the Glass style's own, and its shader needs Android 13.
     val lens = LocalMeloSurface.current.style == MeloSurfaceStyle.GLASS && isGlassSupported() &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -197,7 +198,7 @@ fun MeloSegmentedControl(
         Box(
             Modifier
                 .matchParentSize()
-                .frostedGlassFill(frostedTrackTint(dark, glassDensity), TrackShape, dark),
+                .frostedGlassFill(frostedTrackTint(dark, glassDensity), TrackShape, film),
         )
 
         // The thumb: made like the switches' white thumb, under the labels.
@@ -215,13 +216,13 @@ fun MeloSegmentedControl(
                         val rest = thumbAlpha(dark)
                         val radius = CornerRadius(THUMB_CORNER.toPx())
                         drawRoundRect(
-                            color = Color.White.copy(alpha = rest + (liftedThumbAlpha(dark) - rest) * lifted),
+                            color = film.thumb(rest + (liftedThumbAlpha(dark) - rest) * lifted),
                             cornerRadius = radius,
                         )
-                        drawRoundRect(brush = THUMB_SHEEN, cornerRadius = radius, alpha = 1f - 0.5f * lifted)
+                        film.thumbSheen?.let { drawRoundRect(brush = it, cornerRadius = radius, alpha = 1f - 0.5f * lifted) }
                         val edge = EDGE.toPx()
                         drawRoundRect(
-                            color = THUMB_RIM,
+                            color = film.thumbRim,
                             topLeft = Offset(edge / 2f, edge / 2f),
                             size = Size(size.width - edge, size.height - edge),
                             cornerRadius = radius,

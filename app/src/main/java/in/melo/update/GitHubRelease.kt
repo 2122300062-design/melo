@@ -23,8 +23,14 @@ internal data class GitHubRelease(
         val LATEST_PAGE = "https://github.com/$REPOSITORY/releases/latest"
         val API = "https://api.github.com/repos/$REPOSITORY/releases"
         private const val TV_PREFIX = "Melo-TV-"
+        private const val ISLAND_PREFIX = "Melo-Island-"
 
-        fun parse(json: String, repository: String = REPOSITORY, tv: Boolean = BuildConfig.IS_TV): GitHubRelease? {
+        fun parse(
+            json: String,
+            repository: String = REPOSITORY,
+            tv: Boolean = BuildConfig.IS_TV,
+            island: Boolean = BuildConfig.IS_ISLAND,
+        ): GitHubRelease? {
             if (repository.isBlank()) return null
             val root = JSONObject(json)
             if (root.optBoolean("draft") || root.optBoolean("prerelease")) return null
@@ -43,10 +49,18 @@ internal data class GitHubRelease(
                 ReleaseApk(name, url, asset.optLong("size", -1), digest?.substringAfter(':')?.lowercase())
             }
             // Never guess between split builds, alternative signing keys or architectures.
-            // The TV app takes only its own APK; the phone app never takes the TV one.
-            val expected = if (tv) "Melo-TV-v${Version.parse(tag)}.apk" else "Melo-v${Version.parse(tag)}.apk"
+            // The TV and island apps take only their own APK, since each has its own package
+            // name; the phone app never takes either of theirs.
+            val prefix = when {
+                tv -> TV_PREFIX
+                island -> ISLAND_PREFIX
+                else -> "Melo-"
+            }
+            val expected = "${prefix}v${Version.parse(tag)}.apk"
             val apk = apks.singleOrNull { it.name.equals(expected, ignoreCase = true) }
-                ?: if (tv) null else apks.filterNot { it.name.startsWith(TV_PREFIX, ignoreCase = true) }.singleOrNull()
+                ?: if (tv || island) null else apks.filterNot {
+                    it.name.startsWith(TV_PREFIX, ignoreCase = true) || it.name.startsWith(ISLAND_PREFIX, ignoreCase = true)
+                }.singleOrNull()
             return GitHubRelease(tag, root.optString("body").takeUnless { it == "null" }.orEmpty(), page, apk)
         }
 

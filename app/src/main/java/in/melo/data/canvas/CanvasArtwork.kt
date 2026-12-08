@@ -58,9 +58,5 @@ fun String.normalizeForMatch(): String =
 
 /** One credit line into its artists, whatever separator the service uses. */
 fun splitArtists(raw: String): List<String> =
-    raw.split(ARTIST_SEPARATORS).map { it.normalizeForMatch() }.filter { it.isNotBlank() }
+    `in`.melo.data.ArtistCredits.candidates(raw).map { it.normalizeForMatch() }.filter { it.isNotBlank() }
 
-private val ARTIST_SEPARATORS = Regex(
-    "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",
-    RegexOption.IGNORE_CASE,
-)

@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.components
 
+import `in`.melo.sharedui.components.pressWash
 import `in`.melo.ui.theme.MeloAlpha
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -62,8 +63,9 @@ fun Modifier.meloPress(source: MutableInteractionSource, enabled: Boolean = true
     return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
+/** A card's press: a rounded wash around it, the card itself staying still. */
 @Composable
-fun Modifier.homePress(source: MutableInteractionSource): Modifier = meloPress(source)
+fun Modifier.homePress(source: MutableInteractionSource): Modifier = pressWash(source)
 
 /** Mood colors paired with contrasting text for legibility. */
 fun moodColors(mood: HomeMood): Pair<Color, Color> = when (mood) {

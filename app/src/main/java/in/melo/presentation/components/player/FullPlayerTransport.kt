@@ -8,6 +8,14 @@
  */
 package `in`.melo.presentation.components.player
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.compositeOver
+import `in`.melo.ui.glass.surfaceEdgeColor
+import `in`.melo.ui.glass.solidControlGround
+import `in`.melo.ui.glass.frostControlVeil
+import `in`.melo.ui.glass.controlSurfaceStyle
+import `in`.melo.ui.glass.backdrop.effects.blur
+import `in`.melo.ui.glass.backdrop.drawBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
@@ -192,6 +200,9 @@ internal val LocalPlayerGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 /** The frost under the player's clear glass: a touch, so the cover's colour comes through whole. */
 private const val PLAYER_GLASS_BLUR_DP = 10f
 
+/** Frost's blur under the player's buttons: enough that the cover reads as colour only. */
+private const val PLAYER_FROST_BLUR_DP = 20f
+
 /**
  * The player's buttons and dock. Over the recorded artwork backdrop they are clear glass, whose
  * rim brightens and saturates the colour under it; elsewhere (no backdrop, Solid surfaces, or
@@ -200,9 +211,32 @@ private const val PLAYER_GLASS_BLUR_DP = 10f
 @Composable
 internal fun Modifier.playerDockGlass(shape: Shape, dark: Boolean, veil: Color = Color.Transparent): Modifier {
     val backdrop = LocalPlayerGlassBackdrop.current
-    if (backdrop != null && shape is CornerBasedShape && isClearGlassSupported() &&
-        LocalMeloSurface.current.style != MeloSurfaceStyle.SOLID
-    ) {
+    val edge = surfaceEdgeColor(dark)
+    when (controlSurfaceStyle()) {
+        MeloSurfaceStyle.SOLID -> return this
+            .clip(shape)
+            .background(solidControlGround(dark), shape)
+            .border(0.5.dp, edge, shape)
+        MeloSurfaceStyle.FROST -> {
+            // Matte: the cover blurred well past reading, under an even veil, and a hairline.
+            val fill = veil.compositeOver(frostControlVeil(dark))
+            if (backdrop == null) return this.clip(shape).background(fill, shape).border(0.5.dp, edge, shape)
+            val blurPx = with(LocalDensity.current) { PLAYER_FROST_BLUR_DP.dp.toPx() }
+            return this
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    effects = { blur(blurPx) },
+                    highlight = null,
+                    shadow = null,
+                    onDrawSurface = { drawRect(fill) },
+                )
+                .border(0.5.dp, edge, shape)
+                .clip(shape)
+        }
+        MeloSurfaceStyle.GLASS -> Unit
+    }
+    if (backdrop != null && shape is CornerBasedShape && isClearGlassSupported()) {
         return this
             .clearLiquidGlass(shape = shape, backdrop = backdrop, blurDp = PLAYER_GLASS_BLUR_DP, dark = dark, surfaceColor = veil)
             .clip(shape)

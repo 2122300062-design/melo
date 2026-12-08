@@ -197,7 +197,7 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
     }
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         // The songs start after the header item.
-        val first = 1
+        val first = 2 // the title block and the actions row
         if (from.index >= first && to.index >= first) model.localPlaylistStore.move(playlistId, from.index - first, to.index - first)
     }
 
@@ -219,9 +219,40 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
         isYouTubeList -> stringResource(R.string.search_source_youtube)
         else -> null
     }
+    val entrance = rememberEntranceRun(listState)
+    val shareContext = LocalContext.current
+    val editable = isLocalList || isOwned || ownsYouTube
+    val actions = buildList {
+        add(downloadAction(ui, current))
+        if (editable) add(ActionSpec(DetailAction.ADD_TRACKS, MeloIcons.Add, stringResource(R.string.playlist_add_tracks),
+            { addingTracks = true }, enabled = isLocalList || online))
+        if (!isLocalList && !isYouTubeList && !isLiked && discovery.spotifyEnabled) add(ActionSpec(DetailAction.SAVE,
+            if (playlistId in saved) MeloIcons.Favorite else MeloIcons.FavoriteBorder,
+            stringResource(if (playlistId in saved) R.string.saved_remove else R.string.saved_add), { model.toggleFavorite(current) },
+            selected = playlistId in saved))
+        add(ActionSpec(DetailAction.PIN, if (isPinned) MeloIcons.PushPinFill else MeloIcons.PushPin,
+            stringResource(if (isPinned) R.string.pin_remove else R.string.pin_add_home), { ui.togglePin(current) }, selected = isPinned))
+        add(ActionSpec(DetailAction.SORT, MeloIcons.Sort, stringResource(R.string.playlist_sort), { sortMenu = true }))
+        if (isLocalList) add(ActionSpec(DetailAction.REORDER, MeloIcons.SwapVert, stringResource(R.string.reorder),
+            { reordering = !reordering; if (reordering) filter = ""; if (reordering && sort != PlaylistSort.DEFAULT) { sort = PlaylistSort.DEFAULT; ui.setPlaylistSort(playlistId, sort) } },
+            selected = reordering))
+        if (editable) add(ActionSpec(DetailAction.EDIT, MeloIcons.Edit, stringResource(R.string.detail_edit), { renaming = true },
+            enabled = isLocalList || online))
+        if (!isLocalList && !isYouTubeList && discovery.spotifyEnabled) add(ActionSpec(DetailAction.RADIO, MeloIcons.Radio, stringResource(R.string.radio_related),
+            { ui.startRadio(current) { navController.openMusic(ui, it) } }))
+        if (current.spotifyShareUrl() != null) add(ActionSpec(DetailAction.SHARE, MeloIcons.Share, stringResource(R.string.detail_share),
+            { shareContext.shareMusic(current) }))
+        add(ActionSpec(DetailAction.EXPORT, MeloIcons.TableChart, stringResource(R.string.playlist_export_csv), { exportCsv(current) },
+            enabled = content != null))
+        if (playlistKind != null) add(ActionSpec(DetailAction.CONVERT, MeloIcons.SwapHoriz, stringResource(R.string.convert_to),
+            { converting = true }, enabled = content != null && !content.tracks.isEmpty()))
+        if (isLocalList || (inSpotifyLibrary && !isLiked) || inYouTubeLibrary) add(ActionSpec(DetailAction.DELETE, MeloIcons.Delete,
+            stringResource(R.string.playlist_delete), { deleting = true }, destructive = true))
+    }
     CollectionDetailLayout(
         current.copy(subtitle = sourceName.orEmpty()),
         displayedTrackCount, ui, navController, listState,
+        trailing = { DetailMoreMenu(DetailPage.PLAYLIST, actions, ui) },
     ) {
         item(key = "playlist_actions") {
             DetailPlayRow(
@@ -230,36 +261,6 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
                 enabled = content == null || ordered.isNotEmpty(),
                 search = if (reordering) null else PlayRowSearch(filter) { filter = it },
             )
-            val shareContext = LocalContext.current
-            val editable = isLocalList || isOwned || ownsYouTube
-            val actions = buildList {
-                add(downloadAction(ui, current))
-                if (editable) add(ActionSpec(DetailAction.ADD_TRACKS, MeloIcons.Add, stringResource(R.string.playlist_add_tracks),
-                    { addingTracks = true }, enabled = isLocalList || online))
-                if (!isLocalList && !isYouTubeList && !isLiked && discovery.spotifyEnabled) add(ActionSpec(DetailAction.SAVE,
-                    if (playlistId in saved) MeloIcons.Favorite else MeloIcons.FavoriteBorder,
-                    stringResource(if (playlistId in saved) R.string.saved_remove else R.string.saved_add), { model.toggleFavorite(current) },
-                    selected = playlistId in saved))
-                add(ActionSpec(DetailAction.PIN, if (isPinned) MeloIcons.PushPinFill else MeloIcons.PushPin,
-                    stringResource(if (isPinned) R.string.pin_remove else R.string.pin_add_home), { ui.togglePin(current) }, selected = isPinned))
-                add(ActionSpec(DetailAction.SORT, MeloIcons.Sort, stringResource(R.string.playlist_sort), { sortMenu = true }))
-                if (isLocalList) add(ActionSpec(DetailAction.REORDER, MeloIcons.SwapVert, stringResource(R.string.reorder),
-                    { reordering = !reordering; if (reordering) filter = ""; if (reordering && sort != PlaylistSort.DEFAULT) { sort = PlaylistSort.DEFAULT; ui.setPlaylistSort(playlistId, sort) } },
-                    selected = reordering))
-                if (editable) add(ActionSpec(DetailAction.EDIT, MeloIcons.Edit, stringResource(R.string.detail_edit), { renaming = true },
-                    enabled = isLocalList || online))
-                if (!isLocalList && !isYouTubeList && discovery.spotifyEnabled) add(ActionSpec(DetailAction.RADIO, MeloIcons.Radio, stringResource(R.string.radio_related),
-                    { ui.startRadio(current) { navController.openMusic(ui, it) } }))
-                if (current.spotifyShareUrl() != null) add(ActionSpec(DetailAction.SHARE, MeloIcons.Share, stringResource(R.string.detail_share),
-                    { shareContext.shareMusic(current) }))
-                add(ActionSpec(DetailAction.EXPORT, MeloIcons.TableChart, stringResource(R.string.playlist_export_csv), { exportCsv(current) },
-                    enabled = content != null))
-                if (playlistKind != null) add(ActionSpec(DetailAction.CONVERT, MeloIcons.SwapHoriz, stringResource(R.string.convert_to),
-                    { converting = true }, enabled = content != null && !content.tracks.isEmpty()))
-                if (isLocalList || (inSpotifyLibrary && !isLiked) || inYouTubeLibrary) add(ActionSpec(DetailAction.DELETE, MeloIcons.Delete,
-                    stringResource(R.string.playlist_delete), { deleting = true }, destructive = true))
-            }
-            DetailActionBar(DetailPage.PLAYLIST, actions, ui)
             if (reordering) Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.playlist_reorder_hint), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { reordering = false }) { Text(stringResource(R.string.playlist_reorder_done)) }
@@ -288,7 +289,7 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
                         val isCurrent = stable.currentSong?.id == song.id
                         val row: @Composable (Modifier) -> Unit = { modifier ->
                             EnhancedSongListItem(
-                                modifier = modifier,
+                                modifier = modifier.pageEntrance(index + 1, entrance),
                                 song = song,
                                 isPlaying = isCurrent && stable.isPlaying,
                                 isCurrentSong = isCurrent,
