@@ -543,22 +543,31 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     }
     var reordering by rememberSaveable { mutableStateOf(false) }
     var reorderingArtists by rememberSaveable { mutableStateOf(false) }
-    val open: (Music) -> Unit = { navController.openMusic(ui, it) }
+    // Stable callbacks so LazyColumn shelf items are not invalidated on every Home recompose.
+    val open = remember(navController, ui) {
+        { item: Music -> navController.openMusic(ui, item) }
+    }
     var optionsFor by remember { mutableStateOf<Music?>(null) }
     var optionsFromDial by remember { mutableStateOf(false) }
-    val showOptions: (Music) -> Unit = {
-        // The long-click handler of the card already vibrates.
-        optionsFromDial = false
-        optionsFor = it
+    val showOptions = remember<(Music) -> Unit> {
+        {
+            // The long-click handler of the card already vibrates.
+            optionsFromDial = false
+            optionsFor = it
+        }
     }
     // A held dial tile lifts into its menu; anything else opens the sheet.
     var optionsHeld by remember { mutableStateOf<`in`.melo.sharedui.components.HeldItem?>(null) }
-    val showDialOptions: (Music) -> Unit = {
-        optionsFromDial = true
-        optionsHeld = `in`.melo.sharedui.components.LongPressOrigin.consume()
-        optionsFor = it
+    val showDialOptions = remember<(Music) -> Unit> {
+        {
+            optionsFromDial = true
+            optionsHeld = `in`.melo.sharedui.components.LongPressOrigin.consume()
+            optionsFor = it
+        }
     }
-    val openLibrary: () -> Unit = { navController.navigateToTopLevelSafely(Screen.Library.route) }
+    val openLibrary: () -> Unit = remember(navController) {
+        { navController.navigateToTopLevelSafely(Screen.Library.route); Unit }
+    }
 
     // For You: Melo's own cards, YouTube Music's shelves and the library shelves, in the order
     // and selection made with Customize For You. Library shelves keep both in Settings → Home.
@@ -576,6 +585,24 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
         val shelf = if (key == ForYouLayout.RECENT) HomeShelf.RECENT else ForYouLayout.libraryShelf(key)
         return if (shelf != null) settings.homeLayout.firstOrNull { it.shelf == shelf }?.visible == true
         else key !in forYouLayout.hidden
+    }
+    val visibleForYouKeys = remember(forYouKeys, settings.homeLayout, forYouLayout.hidden) {
+        forYouKeys.filter(::forYouVisible)
+    }
+    // Built once per library change, not once per shelf while the LazyColumn item DSL re-runs.
+    val multiServicePlaylists = remember(localPlaylists, localBadge) {
+        localPlaylists.map { it.asMusic().copy(subtitle = localBadge + " · " + it.asMusic().subtitle) }
+    }
+    val completedDownloadItems = remember(downloads) {
+        downloads.values.filter { it.isComplete }.map { it.collection.item }
+    }
+    val openLibraryTab = remember(ui, openLibrary) {
+        { tab: `in`.melo.data.model.LibraryTabId ->
+            {
+                ui.requestedLibraryTab.value = tab.storageKey
+                openLibrary()
+            }
+        }
     }
     val forYouPart: @Composable (List<`in`.melo.data.HomeRecommendationPick>, List<HomeMood>, List<Music>) -> Unit = { picks, moods, recentTracks ->
         ForYouShelf(
@@ -642,6 +669,15 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             }
         }
     }
+    // Hold the animated title on the last settled page while flinging, so AnimatedContent
+    // does not run in the same frames the first For You shelves are composing.
+    var settledHomePage by remember { mutableStateOf(homePage) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to homePage }
+            .collect { (scrolling, page) ->
+                if (!scrolling) settledHomePage = page
+            }
+    }
     CompositionLocalProvider(
         LocalHomeGradients provides settings.homeGradients,
     ) {
@@ -676,7 +712,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                     refreshing = showHomeSkeleton,
                     pullFraction = { pullState.distanceFraction },
                     animateLogo = !`in`.melo.presentation.utils.LocalReducedMotion.current,
-                    markAsTitle = homePage == HomeTitlePage.HOME,
+                    markAsTitle = settledHomePage == HomeTitlePage.HOME,
                     centerContent = if (chipsInHeader) ({
                         HomeCategoryChips(
                             youTubeHome.chips, youTubeHome.selected, selectHomeCategory,
@@ -685,7 +721,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                         )
                     }) else null,
                     title = stringResource(
-                        when (homePage) {
+                        when (settledHomePage) {
                             HomeTitlePage.HOME -> R.string.nav_bar_home
                             HomeTitlePage.ARTISTS -> R.string.home_dial_artists_title
                             HomeTitlePage.FOR_YOU -> R.string.home_page_for_you
@@ -943,7 +979,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                         }
                     }
                     // Sections in the order and selection made with Customize For You.
-                    forYouKeys.filter(::forYouVisible).forEach { sectionKey ->
+                    visibleForYouKeys.forEach { sectionKey ->
                     when {
                     sectionKey == ForYouLayout.PICKS -> if (homeRecommendations.picks.isNotEmpty()) {
                         item(key = "for_you_picks", contentType = "for_you_picks") {
@@ -977,8 +1013,6 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                         )
                     }
                     else -> ForYouLayout.libraryShelf(sectionKey)?.let { shelf -> settings.homeLayout.firstOrNull { it.shelf == shelf } }?.let { config ->
-                        val multi = localPlaylists.map { it.asMusic().copy(subtitle = localBadge + " · " + it.asMusic().subtitle) }
-                        val openTab: (`in`.melo.data.model.LibraryTabId) -> () -> Unit = { tab -> { ui.requestedLibraryTab.value = tab.storageKey; openLibrary() } }
                         val title = when (config.shelf) {
                             HomeShelf.DOWNLOADS -> downloadsTitle
                             HomeShelf.PLAYLISTS -> playlistsTitle
@@ -989,15 +1023,15 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                         val (items, openAll) = when (config.shelf) {
                             HomeShelf.PINS -> overflowPins to null
                             HomeShelf.RECENT -> recent to null
-                            HomeShelf.DOWNLOADS -> downloads.values.filter { it.isComplete }.map { it.collection.item } to openTab(`in`.melo.data.model.LibraryTabId.DOWNLOADS)
+                            HomeShelf.DOWNLOADS -> completedDownloadItems to openLibraryTab(`in`.melo.data.model.LibraryTabId.DOWNLOADS)
                             HomeShelf.LIKED -> emptyList<Music>() to null
-                            HomeShelf.PLAYLISTS -> (multi + youTubePlaylists + content?.playlists.orEmpty()) to openTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
-                            HomeShelf.MULTI_SERVICE -> multi to openTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
-                            HomeShelf.SPOTIFY_PLAYLISTS -> content?.playlists.orEmpty() to openTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
-                            HomeShelf.YOUTUBE_PLAYLISTS -> youTubePlaylists to openTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
-                            HomeShelf.ALBUMS -> content?.albums.orEmpty() to openTab(`in`.melo.data.model.LibraryTabId.ALBUMS)
-                            HomeShelf.ARTISTS -> content?.artists.orEmpty() to openTab(`in`.melo.data.model.LibraryTabId.ARTISTS)
-                            HomeShelf.LOCAL_FILES -> localFiles to openTab(`in`.melo.data.model.LibraryTabId.LOCAL)
+                            HomeShelf.PLAYLISTS -> (multiServicePlaylists + youTubePlaylists + content?.playlists.orEmpty()) to openLibraryTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
+                            HomeShelf.MULTI_SERVICE -> multiServicePlaylists to openLibraryTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
+                            HomeShelf.SPOTIFY_PLAYLISTS -> content?.playlists.orEmpty() to openLibraryTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
+                            HomeShelf.YOUTUBE_PLAYLISTS -> youTubePlaylists to openLibraryTab(`in`.melo.data.model.LibraryTabId.PLAYLISTS)
+                            HomeShelf.ALBUMS -> content?.albums.orEmpty() to openLibraryTab(`in`.melo.data.model.LibraryTabId.ALBUMS)
+                            HomeShelf.ARTISTS -> content?.artists.orEmpty() to openLibraryTab(`in`.melo.data.model.LibraryTabId.ARTISTS)
+                            HomeShelf.LOCAL_FILES -> localFiles to openLibraryTab(`in`.melo.data.model.LibraryTabId.LOCAL)
                         }
                         when {
                             config.shelf == HomeShelf.LIKED -> if (content != null && content.savedTrackCount > 0) item(key = "liked", contentType = "liked") {

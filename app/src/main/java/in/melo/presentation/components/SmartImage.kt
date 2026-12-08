@@ -63,7 +63,9 @@ fun SmartImage(
     crossfadeDurationMillis: Int = 300,
     useDiskCache: Boolean = true,
     useMemoryCache: Boolean = true,
-    allowHardware: Boolean = false,
+    // Hardware bitmaps decode and upload far cheaper while scrolling lists;
+    // callers that read pixels must opt into software with allowHardware = false.
+    allowHardware: Boolean = true,
     targetSize: Size = DefaultSmartImageSize,
     colorFilter: ColorFilter? = null,
     alpha: Float = 1f,
