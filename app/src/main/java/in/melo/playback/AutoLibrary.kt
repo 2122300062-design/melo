@@ -309,6 +309,13 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         val query = first?.requestMetadata?.searchQuery
         val (tracks, index) = when {
             query != null -> (if (query.isBlank()) recents() else search(query).tracks) to 0
+            first != null && mediaItems.size == 1 && first.mediaId.startsWith(SHUFFLE_PLAY_PREFIX) -> {
+                val parent = first.mediaId.removePrefix(SHUFFLE_PLAY_PREFIX)
+                val list = shown[parent] ?: tracksOf(parent)
+                CarQueue.ensureShuffleOn(context)
+                val at = list.indices.randomOrNull() ?: 0
+                list to at
+            }
             first != null && mediaItems.size == 1 -> decodeTrackId(first.mediaId)?.let { (parent, id) ->
                 val list = shown[parent] ?: tracksOf(parent)
                 list to list.indexOfFirst { it.id == id }.coerceAtLeast(0)
@@ -329,6 +336,12 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
             val query = item.requestMetadata.searchQuery
             val tracks = when {
                 query != null -> search(query).tracks.take(1)
+                item.mediaId.startsWith(SHUFFLE_PLAY_PREFIX) -> {
+                    val parent = item.mediaId.removePrefix(SHUFFLE_PLAY_PREFIX)
+                    CarQueue.ensureShuffleOn(context)
+                    val list = shown[parent] ?: tracksOf(parent)
+                    if (list.isEmpty()) emptyList() else listOf(list.random())
+                }
                 else -> decodeTrackId(item.mediaId)?.let { (parent, id) -> (shown[parent] ?: tracksOf(parent)).filter { it.id == id } }
                     ?: tracksOf(item.mediaId)
             }
@@ -345,8 +358,18 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         ARTISTS -> library()?.artists.orEmpty().map { collectionItem(it) }.ifEmpty { listOf(note(R.string.auto_empty_artists)) }
         else -> {
             val downloaded = downloadedIds()
-            tracksOf(parentId).also { shown[parentId] = it }.map { trackItem(parentId, it, downloaded = it.id in downloaded) }
-                .ifEmpty { listOf(note(if (parentId == DOWNLOADS) R.string.auto_empty_downloads else R.string.auto_empty_list)) }
+            val tracks = tracksOf(parentId).also { shown[parentId] = it }
+            if (tracks.isEmpty()) {
+                listOf(note(if (parentId == DOWNLOADS) R.string.auto_empty_downloads else R.string.auto_empty_list))
+            } else {
+                val songs = tracks.map { trackItem(parentId, it, downloaded = it.id in downloaded) }
+                // Spotify-style row at the top of an opened playlist / album / artist / liked list.
+                if (parentId.startsWith(COLLECTION_PREFIX) || parentId == LIKED) {
+                    listOf(shufflePlayItem(parentId)) + songs
+                } else {
+                    songs
+                }
+            }
         }
     }
 
@@ -502,6 +525,18 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(playable)
             .setArtworkUri(icon?.let(::resourceUri)).setMediaType(type).build()).build()
 
+    /** Playable leaf at the top of a browsed list: turns shuffle on and starts that list. */
+    private fun shufflePlayItem(parentId: String) = MediaItem.Builder().setMediaId(SHUFFLE_PLAY_PREFIX + parentId)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(context.getString(R.string.common_shuffle_play))
+                .setArtworkUri(resourceUri(R.drawable.ic_car_shuffle))
+                .setIsBrowsable(false)
+                .setIsPlayable(true)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                .build(),
+        ).build()
+
     private fun collectionItem(item: Music, group: String? = null, single: Boolean = false): MediaItem {
         known[item.id] = item
         val type = when (item.kind) {
@@ -574,6 +609,7 @@ internal class AutoLibrary(private val context: Context, private val scope: Coro
         const val COLLECTION_PREFIX = "auto:c:"
         const val SEARCH_PREFIX = "auto:s:"
         const val HOME_SHELF_PREFIX = "auto:h:"
+        const val SHUFFLE_PLAY_PREFIX = "auto:shuffle:"
         /** Between the list a track was shown in and the track: never part of either id. */
         private const val SEPARATOR = '\u001F'
         private const val LIST_LIMIT = 200
