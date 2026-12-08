@@ -313,7 +313,7 @@ fun ArtistDetailScreen(
                         onShuffle = { ui.playSongsShuffled(songs, artist.name) },
                         enabled = songs.isNotEmpty(),
                         search = if (songs.size > 1) PlayRowSearch(query) { query = it } else null,
-                        trailing = if (current.source == `in`.melo.data.MusicSource.Spotify) ({
+                        trailing = if (current.source == `in`.melo.data.MusicSource.Spotify || current.id.startsWith(`in`.melo.data.youtube.YTM_ARTIST_PREFIX)) ({
                             val starred = current.id in saved
                             GlassCircleButton(
                                 icon = if (starred) MeloIcons.Star else MeloIcons.StarBorder,
@@ -486,7 +486,7 @@ fun ArtistDetailScreen(
                                 menuOpen = false
                                 ui.startRadio(current) { navController.openMusic(ui, it) }
                             }
-                            if (spotify) {
+                            if (spotify || current.id.startsWith(`in`.melo.data.youtube.YTM_ARTIST_PREFIX)) {
                                 val isSaved = current.id in saved
                                 ArtistMenuItem(
                                     if (isSaved) MeloIcons.Favorite else MeloIcons.FavoriteBorder,
@@ -653,6 +653,11 @@ internal fun ArtistArtLayer(
     stop: Float,
     wash: Color,
     soften: Boolean,
+    /**
+     * A square cover shown whole: it starts below [cover]'s top inset and only its last strip
+     * runs into the page colour. Null keeps the artist picture's full-height fade.
+     */
+    cover: CoverFrame? = null,
 ) {
     Box(
         Modifier
@@ -671,13 +676,15 @@ internal fun ArtistArtLayer(
             val request = remember(image, requestSize) {
                 ImageRequest.Builder(context).data(image).size(requestSize).crossfade(true).build()
             }
+            val frame = if (cover == null) Modifier.fillMaxSize()
+                else Modifier.padding(top = cover.top).fillMaxWidth().height(cover.size)
             AsyncImage(
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = frame,
             )
-            if (soften) AsyncImage(
+            if (soften && cover == null) AsyncImage(
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -698,7 +705,15 @@ internal fun ArtistArtLayer(
             Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
+                    if (cover != null) {
+                        // Clear over the cover; only its last strip and the tail under it run into the page.
+                        val clearTo = ((cover.top + cover.size - CoverFadeIn) / artHeight).coerceIn(0f, 0.99f)
+                        Brush.verticalGradient(
+                            clearTo to Color.Transparent,
+                            (clearTo + (1f - clearTo) * 0.5f) to wash.copy(alpha = 0.55f),
+                            1.00f to wash,
+                        )
+                    } else Brush.verticalGradient(
                         0.45f to Color.Transparent,
                         0.65f to wash.copy(alpha = 0.30f),
                         0.82f to wash.copy(alpha = 0.72f),
@@ -709,6 +724,12 @@ internal fun ArtistArtLayer(
         )
     }
 }
+
+/** Where a square cover sits in [ArtistArtLayer]: below [top], [size] tall. */
+internal data class CoverFrame(val top: Dp, val size: Dp)
+
+/** How much of a cover's foot runs into the page colour. */
+private val CoverFadeIn = 28.dp
 
 /** The bar over the page: back and menu always, its frost and the docked name once the header has held. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -30,9 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,8 @@ fun RowScope.CustomNavigationBarItem(
     selectedTextColor: Color = selectedIconColor,
     unselectedTextColor: Color = unselectedIconColor,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    /** What holding the tab does; null leaves it a plain tab. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val showLabel = !compactMode && label != null && (alwaysShowLabel || selected)
     val iconColor by animateColorAsState(
@@ -75,8 +79,14 @@ fun RowScope.CustomNavigationBarItem(
     )
     Column(
         modifier.fillMaxHeight().heightIn(min = MeloLayout.ControlSize)
-            .selectable(selected = selected, enabled = enabled, role = Role.Tab,
-                interactionSource = interactionSource, indication = null, onClick = onClick)
+            .then(
+                if (onLongClick == null) Modifier.selectable(selected = selected, enabled = enabled, role = Role.Tab,
+                    interactionSource = interactionSource, indication = null, onClick = onClick)
+                else Modifier.semantics { this.selected = selected }.then(Modifier.combinedClickable(
+                    enabled = enabled, role = Role.Tab, interactionSource = interactionSource, indication = null,
+                    onClick = onClick, onLongClick = onLongClick,
+                )),
+            )
             .semantics(mergeDescendants = true) {
                 if (!showLabel && contentDescription != null) this.contentDescription = contentDescription
             },

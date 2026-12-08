@@ -283,6 +283,12 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
      */
     private val youTubeLikes = MutableStateFlow(decodePins(preferences.getString(KEY_YOUTUBE_LIKES, null)))
 
+    /**
+     * YouTube Music artists the user follows, newest first. Kept on the device like [youTubeLikes] and
+     * listed with the followed artists; with a Google account the artist is subscribed to as well.
+     */
+    private val youTubeArtists = MutableStateFlow(decodePins(preferences.getString(KEY_YOUTUBE_ARTISTS, null)))
+
     private val mutableDiscovery = MutableStateFlow(Discovery())
     val discovery = mutableDiscovery.asStateFlow()
     private var searchJob: Job? = null
@@ -910,6 +916,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     fun toggleFavorite(item: Music) {
         // YouTube Music likes and files on the device are kept on the device.
         if (item.kind == MusicKind.Track && (item.isYouTubeTrack || item.isLocalTrack)) { toggleYouTubeLike(item); return }
+        if (item.kind == MusicKind.Artist && item.id.startsWith(`in`.melo.data.youtube.YTM_ARTIST_PREFIX)) { toggleYouTubeArtist(item); return }
         if (item.isLocalTrack || item.isLocalPlaylist || item.source != `in`.melo.data.MusicSource.Spotify || item.id.startsWith("ytm:")) return
         if (item.kind != MusicKind.Track && item.kind != MusicKind.Album && item.kind != MusicKind.Artist) {
             mutableMessage.value = "This item cannot be changed in your favorites."
@@ -945,13 +952,37 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun toggleYouTubeArtist(item: Music) {
+        val follow = youTubeArtists.value.none { it.id == item.id }
+        val next = if (follow) listOf(item.copy(tracks = emptyList())) + youTubeArtists.value else youTubeArtists.value.filterNot { it.id == item.id }
+        youTubeArtists.value = next
+        preferences.edit { putString(KEY_YOUTUBE_ARTISTS, encodePins(next)) }
+        val current = mutableLibrary.value
+        if (current.content != null) installLibrary(current.content, current.loading)
+        else savedIds.update { if (follow) it + item.id else it - item.id }
+        val channelId = item.id.removePrefix(`in`.melo.data.youtube.YTM_ARTIST_PREFIX).takeIf { it.startsWith("UC") } ?: return
+        if (!YouTubeAccount.signedIn || !online.value) return
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { YouTubeLibrary.subscribe(channelId, follow) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (auth: YouTubeAuthRequired) { youTubeAccountLost(auth) }
+            // The follow stays on the device either way.
+            catch (failure: IOException) {
+                `in`.melo.data.diagnostics.DiagnosticLog.record("youtube-library", "subscribe ${failure.javaClass.simpleName} \"${failure.message}\"")
+            }
+        }
+    }
+
     /** The liked songs with the YouTube Music likes on top, replacing those an earlier merge put there. */
     private fun withYouTubeLikes(library: HomeLibrary): HomeLibrary {
+        val followed = youTubeArtists.value
+        val followedIds = followed.mapTo(HashSet(), Music::id)
         val likes = youTubeLikes.value
         val kept = likes.mapTo(HashSet(), Music::id)
         val spotifyUris = library.savedTrackUris.filterNot { it.startsWith(YTM_TRACK_PREFIX) || it in kept }
         val removed = library.savedTrackUris.size - spotifyUris.size
         return library.copy(
+            artists = followed + library.artists.filterNot { it.id in followedIds },
             savedTracks = likes + library.savedTracks.filterNot { it.isYouTubeTrack || it.id in kept },
             savedTrackUris = likes.map(Music::id) + spotifyUris,
             savedTrackCount = (library.savedTrackCount - removed).coerceAtLeast(0) + likes.size,
@@ -3193,6 +3224,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         private const val KEY_GUEST = "guest"
         private const val KEY_SPOTIFY_PROFILE = "spotify_account_profile"
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"
+        private const val KEY_YOUTUBE_ARTISTS = "youtube_artists"
         private const val YOUTUBE = "YouTube Music"
         private const val KEY_PLAYLIST_COVERS = "playlist_covers"
         private const val KEY_HOME_RECOMMENDATIONS = "home_recommendations"

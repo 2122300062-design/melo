@@ -769,15 +769,19 @@ private fun currentCeiling(context: Context): Long? = `in`.melo.data.AudioQualit
 private fun mediaItem(track: Music, queued: Boolean, ceiling: Long?, load: String? = null): MediaItem {
     // YouTube Music tracks and Spotify tracks are both read from YouTube Music; add-on rows and device files play directly.
     val youtube = YouTubeUris.of(track)?.let { YouTubeUris.withCeiling(it, ceiling) }
+    val tags = `in`.melo.data.trackTags(track.subtitle, track.album)
     return MediaItem.Builder().setMediaId(track.id)
         .setUri(youtube ?: `in`.melo.data.addons.AddonUris.uriOf(track.id) ?: track.mediaUri?.let(Uri::parse) ?: Uri.parse(track.id))
         .apply { if (youtube != null) setCustomCacheKey(YouTubeUris.cacheKey(track.id, ceiling)) }
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.subtitle)
-            .apply { track.album.takeIf(String::isNotBlank)?.let { setAlbumTitle(it) } }
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(tags.artist)
+            .apply {
+                tags.album.takeIf(String::isNotBlank)?.let { setAlbumTitle(it) }
+                `in`.melo.data.ArtistCredits.primary(tags.artist).takeIf(String::isNotBlank)?.let { setAlbumArtist(it) }
+            }
             .setArtworkUri(CarArtworkProvider.playingUri(`in`.melo.data.largestSpotifyImage(track.imageUrl))).setIsPlayable(true).setIsBrowsable(false)
             .setExtras(Bundle().apply {
                 putInt("duration", track.durationMs); putInt("artwork", track.artwork)
-                putString("album", track.album); putString("mediaUri", track.mediaUri); putString("quality", track.quality)
+                putString("album", track.album); putString(SUBTITLE, track.subtitle); putString("mediaUri", track.mediaUri); putString("quality", track.quality)
                 if (queued) putBoolean(QUEUED, true)
                 if (load != null) putString(AUTO_LOAD, load)
             }).build()).build()

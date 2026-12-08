@@ -285,8 +285,11 @@ internal fun permanentYouTubeFailure(error: Throwable): `in`.melo.data.youtube.Y
         .filterIsInstance<`in`.melo.data.youtube.YouTubeFailure>().firstOrNull()
         ?.takeIf { it.status in PERMANENT_YOUTUBE_FAILURES }
 
+/** The extra holding a track's full subtitle; the artist field carries only its artist credit. */
+internal const val SUBTITLE = "subtitle"
+
 internal fun musicOf(item: MediaItem) = Music(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(),
-    item.mediaMetadata.artist?.toString().orEmpty(), MusicKind.Track, imageUrl = `in`.melo.playback.CarArtworkProvider.sourceOf(item.mediaMetadata.artworkUri),
+    item.mediaMetadata.extras?.getString(SUBTITLE) ?: item.mediaMetadata.artist?.toString().orEmpty(), MusicKind.Track, imageUrl = `in`.melo.playback.CarArtworkProvider.sourceOf(item.mediaMetadata.artworkUri),
     durationMs = item.mediaMetadata.extras?.getInt("duration") ?: 0, artwork = item.mediaMetadata.extras?.getInt("artwork") ?: 0,
     album = item.mediaMetadata.extras?.getString("album").orEmpty(), mediaUri = item.mediaMetadata.extras?.getString("mediaUri"),
     quality = item.mediaMetadata.extras?.getString("quality").orEmpty())

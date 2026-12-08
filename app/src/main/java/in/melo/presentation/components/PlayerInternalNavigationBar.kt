@@ -381,28 +381,10 @@ private fun PlayerInternalNavigationItemsRow(
                     val isAlreadySelected = latestCurrentRoute == itemRoute
 
                     if (isSearchTab) {
-                        val now = SystemClock.elapsedRealtime()
-                        val isDoubleTap = now - lastSearchTapTimestamp <= 350L
-                        lastSearchTapTimestamp = now
-
-                        if (!isAlreadySelected) {
-                            if (!navController.navigateToTopLevelSafely(itemRoute)) {
-                                lastSearchTapTimestamp = 0L
-                                return@click
-                            }
-                        }
-
-                        if (isDoubleTap) {
-                            lastSearchTapTimestamp = 0L
-                            if (isAlreadySelected) {
-                                latestOnSearchIconDoubleTap()
-                            } else {
-                                scope.launch {
-                                    delay(160L)
-                                    latestOnSearchIconDoubleTap()
-                                }
-                            }
-                        }
+                        lastSearchTapTimestamp = 0L
+                        // A tap on Search while it is open puts the cursor in the field, keyboard up.
+                        if (isAlreadySelected) `in`.melo.presentation.screens.SearchFocus.request()
+                        else navController.navigateToTopLevelSafely(itemRoute)
                     } else if (!isAlreadySelected) {
                         lastSearchTapTimestamp = 0L
                         if (itemRoute == Screen.Home.route) `in`.melo.presentation.screens.HomeReselect.entered()
@@ -419,6 +401,14 @@ private fun PlayerInternalNavigationItemsRow(
                 ),
                 selected = isSelected,
                 onClick = onClickLambda,
+                // Holding Search opens it with the keyboard up, from any tab.
+                onLongClick = if (item.screen == Screen.Search) ({
+                    if (latestNavigationEnabled) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        `in`.melo.presentation.screens.SearchFocus.request()
+                        if (latestCurrentRoute != Screen.Search.route) navController.navigateToTopLevelSafely(Screen.Search.route)
+                    }
+                }) else null,
                 enabled = currentRoute != null,
                 compactMode = compactMode,
                 icon = iconLambda,

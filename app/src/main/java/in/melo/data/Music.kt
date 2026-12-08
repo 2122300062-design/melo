@@ -58,6 +58,25 @@ fun artistCreditOf(parts: List<String>): String =
         it.isNotEmpty() && it.lowercase() !in CARD_TYPE_WORDS && !CARD_TALLY.matches(it) && !CARD_DURATION.matches(it)
     }.orEmpty()
 
+/** A track's tags as other apps read them: who it is by and the album, each on its own. */
+data class TrackTags(val artist: String, val album: String)
+
+/**
+ * What a media session and scrobblers are told about a track. A subtitle can carry more than
+ * the artist ("A · Album · 2024"); only the artist credit goes in the artist field, and the part
+ * after it fills in the album when the track names none.
+ */
+fun trackTags(subtitle: String, album: String): TrackTags {
+    if ("·" !in subtitle) return TrackTags(subtitle.trim(), album)
+    val parts = subtitle.split("·").map(String::trim).filter(String::isNotEmpty)
+    val artist = artistCreditOf(parts).ifEmpty { subtitle.trim() }
+    val fromSubtitle = parts.drop(parts.indexOf(artist) + 1).firstOrNull {
+        it.lowercase() !in CARD_TYPE_WORDS && !CARD_TALLY.matches(it) && !CARD_DURATION.matches(it) && !YEAR.matches(it)
+    }.orEmpty()
+    return TrackTags(artist, album.ifBlank { fromSubtitle })
+}
+
+private val YEAR = Regex("(19|20)\\d{2}")
 private val SPLIT_SEPARATOR = Regex("\\s*·\\s*(&|,|x|feat\\.|ft\\.)\\s*·\\s*")
 private val CARD_TYPE_WORDS = setOf("song", "video", "album", "single", "ep", "artist", "playlist", "podcast", "episode")
 /** A counted quantity ("12.4M plays", "13 songs"), never a name like "50 Cent". */

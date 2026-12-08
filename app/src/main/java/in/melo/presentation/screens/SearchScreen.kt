@@ -120,6 +120,7 @@ fun SearchScreen(
     var filter by rememberSaveable { mutableStateOf(SearchFilterType.ALL) }
     var selected by remember { mutableStateOf<Song?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val statusBarTopInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     val colorScheme = MaterialTheme.colorScheme
     val appSettings by ui.settings.collectAsStateWithLifecycle()
@@ -137,6 +138,17 @@ fun SearchScreen(
         discovery.results.filter { kind == null || it.kind == kind }
     }
     val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        SearchFocus.requests.collect {
+            SearchFocus.consume()
+            // The field sits above the results, so it needs no scrolling to; it may not be
+            // attached on the frame the page opens, so the focus is tried over a few frames.
+            for (attempt in 0 until 10) {
+                androidx.compose.runtime.withFrameNanos {}
+                if (runCatching { searchFocus.requestFocus() }.isSuccess) { keyboard?.show(); break }
+            }
+        }
+    }
     val open: (Music) -> Unit = {
         ui.rememberSearchResult(it)
         navController.openMusic(ui, it)
@@ -177,6 +189,7 @@ fun SearchScreen(
                         keyboard?.hide()
                     },
                     placeholder = stringResource(R.string.search_placeholder),
+                    focusRequester = searchFocus,
                     modifier = Modifier.weight(1f),
                     shape = MeloLayout.PillShape,
                     height = `in`.melo.presentation.components.SearchFieldHeight,
@@ -366,4 +379,16 @@ private fun SearchSource.tint(): Color = when (this) {
     SearchSource.YouTubeMusic -> Color(0xFFFF0033)
     SearchSource.Local -> MaterialTheme.colorScheme.onSurfaceVariant
     SearchSource.Addons -> MaterialTheme.colorScheme.tertiary
+}
+
+/** Asks the search screen to put the cursor in its field: a tap on the open Search tab, or a hold on it. */
+object SearchFocus {
+    // Replayed once, so a request made while the page is still opening is picked up when it lands.
+    private val pending = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+    val requests: kotlinx.coroutines.flow.SharedFlow<Unit> get() = pending
+
+    fun request() { pending.tryEmit(Unit) }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal fun consume() = pending.resetReplayCache()
 }

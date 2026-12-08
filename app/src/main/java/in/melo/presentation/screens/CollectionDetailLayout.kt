@@ -92,12 +92,15 @@ internal fun CollectionDetailLayout(
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val minTopBarHeight = 64.dp + statusBarHeight
         // The cover sits behind the list and the list scrolls over it: the cover rises a fraction
-        // of the scroll and fades while the title climbs, then holds under the bar.
-        val artHeight = configuration.screenWidthDp.dp.coerceAtLeast(300.dp)
-        val artHeightPx = with(density) { artHeight.toPx() }
+        // of the scroll and fades while the title climbs, then holds under the bar. It is shown
+        // whole, below the status bar, with the title under it rather than over its foot.
+        val coverSize = configuration.screenWidthDp.dp
+        val cover = CoverFrame(statusBarHeight, coverSize)
+        val artHeight = statusBarHeight + coverSize + 56.dp
+        val artHeightPx = with(density) { (statusBarHeight + coverSize).toPx() }
         val stopPx = (artHeightPx - with(density) { minTopBarHeight.toPx() }).coerceAtLeast(1f)
         val requestSize = remember(configuration.screenWidthDp, density.density, artHeightPx) {
-            Size(with(density) { configuration.screenWidthDp.dp.roundToPx() }, artHeightPx.roundToInt())
+            Size(with(density) { coverSize.roundToPx() }, with(density) { coverSize.roundToPx() })
         }
         val scrolledPx by remember(stopPx) {
             derivedStateOf {
@@ -125,6 +128,7 @@ internal fun CollectionDetailLayout(
                     stop = stopPx,
                     wash = MaterialTheme.colorScheme.background,
                     soften = !settings.disableBlur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+                    cover = cover,
                 )
                 LazyColumn(
                     state = lazyListState,
@@ -140,9 +144,9 @@ internal fun CollectionDetailLayout(
                     verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.components.listSpacing()),
                 ) {
                     item(key = "collection_header") {
-                        Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().padding(top = statusBarHeight + coverSize), contentAlignment = Alignment.BottomCenter) {
                             Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
