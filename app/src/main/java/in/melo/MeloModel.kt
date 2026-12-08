@@ -3111,6 +3111,15 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         return createImported(imported.name, completeSpotifyTracks(imported.tracks))
     }
 
+    /** Every track of a device folder (subfolders included), as a multi-service playlist named after the folder. */
+    suspend fun importFolder(treeUri: android.net.Uri): Music {
+        val tracks = localLibrary.loadFolder(treeUri)
+        if (tracks.isEmpty()) throw IllegalArgumentException(app.getString(`in`.melo.R.string.import_folder_empty))
+        refreshLocalTracks()
+        val name = `in`.melo.data.mediaStoreFolder(treeUri)?.name ?: app.getString(`in`.melo.R.string.import_default_name)
+        return createImported(name, tracks)
+    }
+
     /** A YouTube, YouTube Music or Spotify playlist link, copied as a multi-service playlist. */
     suspend fun importLink(link: String): Music {
         `in`.melo.data.youtube.youTubePlaylistId(link)?.let { id ->
