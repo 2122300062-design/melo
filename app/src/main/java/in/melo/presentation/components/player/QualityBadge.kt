@@ -25,8 +25,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -264,24 +267,49 @@ internal fun ShineText(
 }
 
 /**
+ * One line of [MaterialTheme.typography.labelSmall] plus the caption's vertical padding: kept
+ * under the transport even while the next track's format has not landed, so a skip does not
+ * shrink the player deck and shove the controls down then back up.
+ */
+private val AudioStatsCaptionMinHeight = 24.dp
+
+/**
  * The full stream line under the transport, "FLAC · 44.1 kHz · 943 kbps", small and quiet;
  * tapping it opens the audio pipeline, as the badge does.
+ *
+ * When [reserveSpace] is true the slot keeps its height while [format] is briefly blank between
+ * tracks; when file info is off the caller passes false and nothing is measured.
  */
 @Composable
-internal fun AudioStatsCaption(format: String?, ink: Color, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
-    if (format.isNullOrBlank()) return
-    val tap = if (onClick == null) Modifier else Modifier.clickable(
+internal fun AudioStatsCaption(
+    format: String?,
+    ink: Color,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    reserveSpace: Boolean = !format.isNullOrBlank(),
+) {
+    if (!reserveSpace && format.isNullOrBlank()) return
+    val tap = if (onClick == null || format.isNullOrBlank()) Modifier else Modifier.clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
         onClick = onClick,
     )
-    Text(
-        text = format,
-        style = MaterialTheme.typography.labelSmall,
-        color = ink.copy(alpha = 0.45f),
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.then(tap).padding(vertical = 4.dp),
-    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = AudioStatsCaptionMinHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!format.isNullOrBlank()) {
+            Text(
+                text = format,
+                style = MaterialTheme.typography.labelSmall,
+                color = ink.copy(alpha = 0.45f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = tap.padding(vertical = 4.dp),
+            )
+        }
+    }
 }
