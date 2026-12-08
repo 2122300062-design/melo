@@ -105,11 +105,26 @@ internal fun rememberSheetVisualState(
         }
     }
     // Where the sheet is placed: the tab bar's fold glide added, gone as the player opens.
+    // Collapsed + idle reads the jump anchor directly so foldExtraYPx cannot over-correct for one
+    // frame while LaunchedEffect still has to sync the Animatable to sheetCollapsedTargetY.
     val collapsedExtraYState = rememberUpdatedState(collapsedExtraYPx)
-    val visualSheetTranslationYProvider: () -> Float = remember(sheetTranslationYProvider, playerContentExpansionFraction) {
+    val collapsedBaseYProvider: () -> Float = remember(
+        sheetTranslationYProvider,
+        playerContentExpansionFraction,
+        sheetCollapsedTargetY,
+    ) {
         {
             val open = playerContentExpansionFraction.value.coerceIn(0f, 1f)
-            sheetTranslationYProvider() + collapsedExtraYState.value() * (1f - open)
+            if (open < 0.01f) sheetCollapsedTargetY else sheetTranslationYProvider()
+        }
+    }
+    val visualSheetTranslationYProvider: () -> Float = remember(
+        collapsedBaseYProvider,
+        playerContentExpansionFraction,
+    ) {
+        {
+            val open = playerContentExpansionFraction.value.coerceIn(0f, 1f)
+            collapsedBaseYProvider() + collapsedExtraYState.value() * (1f - open)
         }
     }
 
@@ -119,15 +134,15 @@ internal fun rememberSheetVisualState(
         predictiveBackCollapseProgress,
         miniHeightPx,
         containerHeightPx,
-        sheetTranslationYProvider,
+        collapsedBaseYProvider,
         sheetCollapsedTargetY
     ) {
         {
             if (showPlayerContentArea) {
                 val effectiveFraction = playerContentExpansionFraction.value * (1f - predictiveBackCollapseProgress)
                 val safeFraction = effectiveFraction.coerceIn(0f, 1f)
-                val translationY = sheetTranslationYProvider()
-                
+                val translationY = collapsedBaseYProvider()
+
                 if (translationY <= sheetCollapsedTargetY) {
                     val targetBottom = androidx.compose.ui.util.lerp(
                         sheetCollapsedTargetY + miniHeightPx,
