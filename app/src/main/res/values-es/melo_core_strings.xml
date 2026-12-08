@@ -60,7 +60,8 @@
     <string name="download_remove">Eliminar descarga</string>
     <string name="download_started">Descarga iniciada</string>
     <string name="download_failed">No se pudo descargar “%1$s”.</string>
-    <string name="cast_local_only">Google Cast solo recibe archivos locales: esta canción permanece en el teléfono.</string>
+    <string name="cast_no_network">Sin Wi‑Fi: este móvil no puede llegar al dispositivo de Cast.</string>
+    <string name="cast_track_failed">No se ha podido enviar esta canción al dispositivo de Cast.</string>
     <string name="lib_unavailable">Biblioteca no disponible.</string>
     <string name="view_section">Vista</string>
     <string name="view_as_list">Mostrar como lista</string>
