@@ -48,12 +48,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Android 12 and up: keeps the system splash up until the M has risen
-     * (drawable/splash_logo), then opens it into the app with [MeloLaunchIris]. With
-     * animations off it fades, at once. Held by holding back the
-     * first frame. A rotation or a restored activity has nothing to wait for.
+     * Android 12 and up: the system splash opens into the app with [MeloLaunchIris] as soon
+     * as the first frame is ready, wherever the rising M (drawable/splash_logo) has got to.
+     * With animations off it fades, at once.
      */
-    private fun holdSplashForMark(savedInstanceState: Bundle?) {
+    private fun openSplashIntoApp() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             // Android 8 to 11: the starting window was the M on black (drawable/
             // launch_background). Plain black again once the app draws, so it never shows through.
@@ -75,19 +74,6 @@ class MainActivity : ComponentActivity() {
                 `in`.melo.ui.launch.MeloLaunchIris(this).runOver(decor, view.iconView) { view.remove() }
             }
         }
-        if (savedInstanceState != null || !animate) return
-        val createdAt = android.os.SystemClock.uptimeMillis()
-        val content = findViewById<android.view.View>(android.R.id.content)
-        content.viewTreeObserver.addOnPreDrawListener(
-            object : android.view.ViewTreeObserver.OnPreDrawListener {
-                override fun onPreDraw(): Boolean {
-                    val held = android.os.SystemClock.uptimeMillis() - createdAt
-                    if (held < `in`.melo.ui.launch.LaunchSplash.ANIMATION_MS) return false
-                    content.viewTreeObserver.removeOnPreDrawListener(this)
-                    return true
-                }
-            },
-        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,7 +81,7 @@ class MainActivity : ComponentActivity() {
         pendingSharedLink.value = sharedSpotifyLink(intent)
         `in`.melo.widget.PlayerDeepLink.handle(intent)
         enableEdgeToEdge()
-        holdSplashForMark(savedInstanceState)
+        openSplashIntoApp()
         setContent {
             val model: MeloModel = viewModel()
             val sharedLink by pendingSharedLink.collectAsStateWithLifecycle()

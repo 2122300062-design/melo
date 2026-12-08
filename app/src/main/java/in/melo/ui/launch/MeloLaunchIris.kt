@@ -30,11 +30,8 @@ import android.view.animation.PathInterpolator
 import `in`.melo.R
 import kotlin.math.hypot
 
-/** Holds the system splash until the M has risen; see drawable/splash_logo. */
+/** How the system splash (drawable/splash_logo) leaves once the app has drawn. */
 object LaunchSplash {
-    /** The M rising (1070ms) and a beat with it whole before the splash lets go. */
-    const val ANIMATION_MS = 1_250L
-
     /** How long the splash fades when animations are off. */
     const val EXIT_FADE_MS = 160L
 
@@ -57,7 +54,7 @@ object LaunchSplash {
 class MeloLaunchIris(context: Context) : View(context) {
     private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val icon = `in`.melo.data.AppIcon.current(context)
-    private var logo: Drawable? = context.getDrawable(litLogo(icon))
+    private val logo: Drawable? = context.getDrawable(litLogo(icon))
     private val logoBox = Rect()
     private var progress = 0f
 
@@ -133,14 +130,11 @@ class MeloLaunchIris(context: Context) : View(context) {
         // black under that surface and hides it in the very frame its own M is drawn.
         val iconSurface = iconSurfaceOf(icon)
         drawsLogo = iconSurface == null
-        // A splash with no logo (a plain black page) gets the M rising here,
-        // so a launch never shows only black before the app opens.
-        val drawsItself = icon == null && playLogoHere()
         val handOver = {
             postOnAnimation {
                 postOnAnimation {
                     onCovered()
-                    if (drawsItself) postDelayed({ open(root) }, LaunchSplash.ANIMATION_MS) else open(root)
+                    open(root)
                 }
             }
         }
@@ -160,18 +154,6 @@ class MeloLaunchIris(context: Context) : View(context) {
         // Whatever happens to the first draw, the splash is not left up.
         postDelayed({ firstDrawn() }, FIRST_DRAW_WAIT_MS)
     }
-
-    /** Swaps the still M for drawable/splash_logo and starts it; false if it cannot. */
-    private fun playLogoHere(): Boolean {
-        val animated = context.getDrawable(risingLogo(icon)) as? android.graphics.drawable.Animatable ?: return false
-        val drawable = animated as Drawable
-        drawable.callback = this
-        logo = drawable
-        animated.start()
-        return true
-    }
-
-    override fun verifyDrawable(who: Drawable): Boolean = who === logo || super.verifyDrawable(who)
 
     private fun iconSurfaceOf(icon: View?): SurfaceControl? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
@@ -234,13 +216,4 @@ private fun litLogo(icon: `in`.melo.data.AppIcon): Int = when (icon) {
     `in`.melo.data.AppIcon.AMETHYST -> R.drawable.splash_logo_lit_amethyst
     `in`.melo.data.AppIcon.EMERALD -> R.drawable.splash_logo_lit_emerald
     `in`.melo.data.AppIcon.MONO -> R.drawable.splash_logo_lit_mono
-}
-
-/** The M rising in the colour of [icon]. */
-private fun risingLogo(icon: `in`.melo.data.AppIcon): Int = when (icon) {
-    `in`.melo.data.AppIcon.MINT -> R.drawable.splash_logo
-    `in`.melo.data.AppIcon.ICE -> R.drawable.splash_logo_ice
-    `in`.melo.data.AppIcon.AMETHYST -> R.drawable.splash_logo_amethyst
-    `in`.melo.data.AppIcon.EMERALD -> R.drawable.splash_logo_emerald
-    `in`.melo.data.AppIcon.MONO -> R.drawable.splash_logo_mono
 }

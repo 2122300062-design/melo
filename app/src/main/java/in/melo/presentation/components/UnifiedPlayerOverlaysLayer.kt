@@ -39,7 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -67,7 +67,6 @@ internal fun UnifiedPlayerQueueLayer(
     queueSheetOffset: Animatable<Float, AnimationVector1D>,
     queueSheetHeightPx: Float,
     onQueueSheetHeightPxChange: (Float) -> Unit,
-    configurationResetKey: Any,
     playerViewModel: PlayerViewModel,
     currentPlaybackQueue: ImmutableList<Song>,
     currentQueueSourceName: String,
@@ -96,10 +95,6 @@ internal fun UnifiedPlayerQueueLayer(
 ) {
     if (!shouldRenderLayer) return
 
-    LaunchedEffect(configurationResetKey) {
-        onQueueSheetHeightPxChange(0f)
-    }
-
     val deckTopPx = QueueDeck.topPx
     val coverModifier = if (deckTopPx > 0f) {
         Modifier.fillMaxWidth().height(with(androidx.compose.ui.platform.LocalDensity.current) { deckTopPx.toDp() })
@@ -119,7 +114,12 @@ internal fun UnifiedPlayerQueueLayer(
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { QueueDeck.shown = 0f } }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val screenHeight = maxHeight
-      Box(modifier = coverModifier.clipToBounds()) {
+      // The sheet fills this box, so the box gives its height without the queue being composed
+      // while hidden (at launch that was the longest frame before the first one shown).
+      Box(modifier = coverModifier.clipToBounds().onSizeChanged { size ->
+          val measuredHeight = size.height.toFloat()
+          if (queueSheetHeightPx != measuredHeight) onQueueSheetHeightPxChange(measuredHeight)
+      }) {
         if (showQueueSheet || isQueueCollapsing) {
             // The same backdrop the player draws, laid out at the player's full height so the
             // two meet at the scrubber without a seam: the cover and its credits go, the deck stays.
@@ -136,11 +136,7 @@ internal fun UnifiedPlayerQueueLayer(
             }
         }
 
-        val shouldRenderQueueSheet = remember(showQueueSheet, keepQueueSheetWarm, queueSheetHeightPx) {
-            showQueueSheet || keepQueueSheetWarm || queueSheetHeightPx == 0f
-        }
-
-        if (shouldRenderQueueSheet) {
+        if (showQueueSheet || keepQueueSheetWarm) {
             MaterialTheme(
                 colorScheme = albumColorScheme,
                 typography = MaterialTheme.typography,
@@ -158,12 +154,6 @@ internal fun UnifiedPlayerQueueLayer(
                             val shown = queueShown()
                             alpha = if (showQueueSheet || isQueueCollapsing) shown else 0f
                             translationY = (1f - shown) * 26.dp.toPx()
-                        }
-                        .onGloballyPositioned { coordinates ->
-                            val measuredHeight = coordinates.size.height.toFloat()
-                            if (queueSheetHeightPx != measuredHeight) {
-                                onQueueSheetHeightPxChange(measuredHeight)
-                            }
                         },
                     queue = currentPlaybackQueue,
                     currentQueueSourceName = currentQueueSourceName,
@@ -315,7 +305,6 @@ internal fun UnifiedPlayerQueueAndSongInfoHost(
     queueSheetOffset: Animatable<Float, AnimationVector1D>,
     queueSheetHeightPx: Float,
     onQueueSheetHeightPxChange: (Float) -> Unit,
-    configurationResetKey: Any,
     currentQueueSourceName: String,
     infrequentPlayerState: StablePlayerState,
     playerViewModel: PlayerViewModel,
@@ -420,7 +409,6 @@ internal fun UnifiedPlayerQueueAndSongInfoHost(
                 queueSheetOffset = queueSheetOffset,
                 queueSheetHeightPx = queueSheetHeightPx,
                 onQueueSheetHeightPxChange = onQueueSheetHeightPxChange,
-                configurationResetKey = configurationResetKey,
                 playerViewModel = playerViewModel,
                 currentPlaybackQueue = currentPlaybackQueue,
                 currentQueueSourceName = currentQueueSourceName,
