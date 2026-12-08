@@ -645,6 +645,15 @@ internal object AutoHandoff {
 internal object CarQueue {
     fun shuffleOn(context: Context): Boolean { ShuffleMemory.load(context); return ShuffleMemory.enabled }
 
+    /** Turns shuffle on for a car "Shuffle play" without flipping it off if it was already on. */
+    fun ensureShuffleOn(context: Context) {
+        ShuffleMemory.load(context)
+        if (ShuffleMemory.enabled) return
+        ShuffleMemory.enabled = true
+        ShuffleMemory.save(context)
+        AutoBridge.changed()
+    }
+
     fun toggleShuffle(context: Context, player: Player) {
         ShuffleMemory.load(context)
         ShuffleMemory.enabled = !ShuffleMemory.enabled
