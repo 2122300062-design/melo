@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import `in`.melo.presentation.components.ambientBlobs
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +55,7 @@ import `in`.melo.R
 import `in`.melo.data.Music
 import `in`.melo.data.MusicKind
 import `in`.melo.data.YouTubeExploreCategory
+import `in`.melo.playback.LanRemoteHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -87,6 +89,19 @@ fun TvApp(model: MeloModel, keys: SharedFlow<Int>) {
     // Melo's colour background, as on the phone: soft blobs in the playing song's colours, or in
     // the app icon's with nothing playing. The accent the TV wears follows them.
     val context = androidx.compose.ui.platform.LocalContext.current
+    DisposableEffect(context, model) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val host = LanRemoteHost.start { command ->
+            main.post {
+                when (command) {
+                    "toggle" -> model.player.toggle()
+                    "next" -> model.player.next()
+                    "previous" -> model.player.previous()
+                }
+            }
+        }
+        onDispose { host.close() }
+    }
     val art = remember(track?.imageUrl) { tvArtwork(track?.imageUrl, 300) }
     val songTint = `in`.melo.ui.theme.rememberNowPlayingTint(art, dark = true)
     val artColors = `in`.melo.presentation.components.player.rememberMeshPalette(art).colors

@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +69,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -81,6 +84,7 @@ import `in`.melo.presentation.components.MeloCard
 import `in`.melo.presentation.components.MeloIconButton
 import `in`.melo.R
 import `in`.melo.MeloModel
+import `in`.melo.playback.LanRemoteClient
 import `in`.melo.data.UsageAnalytics
 import `in`.melo.data.preferences.AlbumArtPaletteStyle
 import `in`.melo.data.preferences.AppSettings
@@ -212,6 +216,7 @@ private fun SettingsOverview(model: MeloModel, navController: NavHostController)
     OfflineModeGroup(model)
     SettingsSection(title = stringResource(R.string.settings_group_connections)) {
         CategoryRow(stringResource(R.string.settings_addons_title), stringResource(R.string.settings_addons_subtitle), MeloIcons.Link) { open("addons") }
+        CategoryRow(stringResource(R.string.remote_control_title), stringResource(R.string.remote_control_subtitle), MeloIcons.Link) { open("remote_control") }
         CategoryRow(stringResource(R.string.scrobbling_title), stringResource(R.string.scrobbling_subtitle), MeloIcons.ShowChart) { open("scrobbling") }
         CategoryRow(stringResource(R.string.discord), stringResource(R.string.discord_settings_subtitle),
             androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_discord)) { open("discord") }
@@ -342,6 +347,62 @@ fun SettingsCategoryScreen(model: MeloModel, navController: NavHostController, c
         "discord" -> DiscordSettings(model, navController)
         "scrobbling" -> ScrobblingSettings(model, navController)
         "addons" -> AddonsSettings(model, navController)
+        "remote_control" -> RemoteControlSettings(navController)
+    }
+}
+
+@Composable
+private fun RemoteControlSettings(navController: NavHostController) {
+    var address by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var pin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var connected by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val connectedText = stringResource(R.string.remote_control_connected)
+    val failedText = stringResource(R.string.remote_control_failed)
+    fun send(command: String) {
+        scope.launch {
+            val success = withContext(Dispatchers.IO) {
+                runCatching { LanRemoteClient.send(address, pin, command) }.getOrDefault(false)
+            }
+            connected = success
+            status = if (success) connectedText else failedText
+        }
+    }
+    SettingsScaffold(stringResource(R.string.remote_control_title), navController) {
+        SettingsSection(title = null, footer = stringResource(R.string.remote_control_instructions)) {
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.remote_control_address)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { pin = it.filter(Char::isDigit).take(8) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.remote_control_pin)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+            MeloButton(
+                text = stringResource(R.string.remote_control_connect),
+                onClick = { send("ping") },
+                enabled = address.isNotBlank() && pin.length == 8,
+                style = MeloButtonStyle.Tonal,
+            )
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space2), modifier = Modifier.fillMaxWidth()) {
+                MeloButton(text = stringResource(R.string.remote_control_previous), onClick = { send("previous") },
+                    enabled = connected, modifier = Modifier.weight(1f), style = MeloButtonStyle.Outlined)
+                MeloButton(text = stringResource(R.string.remote_control_play_pause), onClick = { send("toggle") },
+                    enabled = connected, modifier = Modifier.weight(1f))
+                MeloButton(text = stringResource(R.string.remote_control_next), onClick = { send("next") },
+                    enabled = connected, modifier = Modifier.weight(1f), style = MeloButtonStyle.Outlined)
+            }
+        }
     }
 }
 

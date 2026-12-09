@@ -58,6 +58,7 @@ import `in`.melo.data.Music
 import `in`.melo.data.MusicKind
 import `in`.melo.data.YouTubeExploreCategory
 import `in`.melo.playback.AutoBridge
+import `in`.melo.playback.LanRemoteHost
 import androidx.media3.common.Player
 
 // Shared pieces ------------------------------------------------------------------------------------
@@ -449,6 +450,7 @@ fun TvDetailScreen(model: MeloModel, item: Music, actions: TvActions) {
 fun TvSettingsScreen(model: MeloModel) {
     TvChromePinned()
     val context = LocalContext.current
+    val remote by LanRemoteHost.info.collectAsState()
     val account by model.youTubeAccount.collectAsState()
     val playback by model.player.state.collectAsState()
     val state = rememberLazyListState()
@@ -463,6 +465,22 @@ fun TvSettingsScreen(model: MeloModel) {
             TvListRow(
                 title = account?.name ?: stringResource(R.string.tv_account_guest),
                 subtitle = account?.handle?.takeIf { it.isNotBlank() },
+                onClick = {},
+            )
+        }
+        item { TvListHeader(stringResource(R.string.remote_tv_section)) }
+        item {
+            TvListRow(
+                title = stringResource(R.string.remote_tv_address),
+                value = remote?.address ?: stringResource(R.string.remote_tv_unavailable),
+                subtitle = stringResource(R.string.remote_tv_help),
+                onClick = {},
+            )
+        }
+        item {
+            TvListRow(
+                title = stringResource(R.string.remote_tv_pin),
+                value = remote?.pin ?: stringResource(R.string.remote_tv_unavailable),
                 onClick = {},
             )
         }

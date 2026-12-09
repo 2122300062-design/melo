@@ -18,4 +18,20 @@
     <string name="melo_empty_library_body">Salva la musica che ami per trovarla qui.</string>
     <string name="melo_empty_playlists_body">Crea una playlist per i brani che vuoi tenere insieme.</string>
     <string name="melo_create_playlist">Crea playlist</string>
+    <string name="remote_control_title">Controlla Melo su Google TV</string>
+    <string name="remote_control_subtitle">Controlla Melo dal telefono sulla stessa rete Wi-Fi.</string>
+    <string name="remote_control_address">Indirizzo TV</string>
+    <string name="remote_control_pin">Codice TV a otto cifre</string>
+    <string name="remote_control_instructions">Su Google TV, apri le impostazioni di Melo e inserisci l’indirizzo e il codice mostrati in Telecomando telefono. I due dispositivi devono essere sulla stessa rete Wi-Fi.</string>
+    <string name="remote_control_connect">Connetti</string>
+    <string name="remote_control_connected">Connesso a Melo sulla TV.</string>
+    <string name="remote_control_failed">Connessione non riuscita. Controlla indirizzo, codice e rete Wi-Fi.</string>
+    <string name="remote_control_previous">Precedente</string>
+    <string name="remote_control_play_pause">Riproduci / Pausa</string>
+    <string name="remote_control_next">Avanti</string>
+    <string name="remote_tv_section">Telecomando telefono</string>
+    <string name="remote_tv_address">Indirizzo TV</string>
+    <string name="remote_tv_pin">Codice di associazione</string>
+    <string name="remote_tv_help">Inserisci entrambi i valori in Melo sul telefono.</string>
+    <string name="remote_tv_unavailable">Non disponibile</string>
 </resources>

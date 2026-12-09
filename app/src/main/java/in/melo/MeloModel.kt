@@ -565,6 +565,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         ui.register(item)
         mutableDetails.update { it + (item.id to DetailUi(detail)) }
         withContext(Dispatchers.IO) { store.saveDetail(item.id, detail) }
+        enqueueNewPlaylistTracks(item, detail.tracks)
         val listed = mutableYouTubePlaylists.value
         if (listed.any { it.id == item.id }) installYouTubePlaylists(listed.map {
             if (it.id == item.id) it.copy(title = item.title, imageUrl = it.imageUrl ?: item.imageUrl) else it
@@ -1104,6 +1105,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                     known?.let { catalogSource.seed(it.tracks + it.related) }
                     val full = fullDetail(catalogSource, item)
                     withContext(Dispatchers.IO) { store.saveDetail(item.id, full) }
+                    enqueueNewPlaylistTracks(item, full.tracks)
                     rememberCover(full)
                     keepCovers(full)
                     delay(BACKGROUND_REQUEST_GAP_MS)
@@ -1298,6 +1300,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 if (item.id.startsWith("spotify:playlist:")) syncSpotifyPlaylistSummary(merged.item, merged.total)
                 rememberCover(merged)
                 if (item.id != LIKED_SONGS) withContext(Dispatchers.IO) { store.saveDetail(item.id, merged) }
+                enqueueNewPlaylistTracks(merged.item, merged.tracks)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (auth: SpotifyAuthRequired) { accountLost(auth) }
             catch (failure: Exception) {
@@ -1342,6 +1345,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 ui.register(resolved)
                 mutableDetails.update { it + (item.id to DetailUi(detail)) }
                 withContext(Dispatchers.IO) { store.saveDetail(item.id, detail) }
+                enqueueNewPlaylistTracks(detail.item, detail.tracks)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -1349,6 +1353,14 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    /** Adds newly discovered songs to a playlist's existing offline download request. */
+    private fun enqueueNewPlaylistTracks(item: Music, tracks: List<Music>) {
+        if (item.kind != MusicKind.Playlist || tracks.isEmpty()) return
+        if (`in`.melo.playback.DownloadCenter.collections.value.containsKey(item.id)) {
+            `in`.melo.playback.DownloadCenter.enqueue(app, item, tracks)
+        }
+    }
+
     /** Keeps playlist counts aligned across the detail page, library cards and the disk cache. */
     private fun syncSpotifyPlaylistSummary(item: Music, total: Int) {
         if (!item.id.startsWith("spotify:playlist:")) return
